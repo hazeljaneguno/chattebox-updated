@@ -27,6 +27,7 @@ router.get("/", requireAuth, async (req, res, next) => {
   members: group.members.map((member) => ({
     id: member._id.toString(),
     username: member.username,
+    nickname: group.nickname?.[String(member._id)] ?? "",
   })),
 })),
     });
@@ -560,5 +561,64 @@ const existing = (message.reactions || []).find(
     }
   }
 );
+router.patch("/:groupId/nickname", requireAuth, async (req, res, next) => {
+  try {
+    const { groupId } = req.params;
+    const value = req.body?.nickname;
 
+    if (!mongoose.isValidObjectId(groupId) || typeof value !== "string") {
+      return res.status(400).json({ message: "Invalid group or nickname." });
+    }
+
+    const nickname = value.trim();
+
+    if (nickname.length > 60) {
+      return res.status(400).json({
+        message: "Nicknames can be at most 60 characters.",
+      });
+    }
+
+    const userId = String(req.user._id);
+    const field = `nicknames.${userId}`;
+
+    const groupBeforeUpdate = await Group.findOneAndUpdate(
+      { _id: groupId, members: req.user._id },
+      nickname
+        ? { $set: { [field]: nickname } }
+        : { $unset: { [field]: 1 } },
+      { new: false, runValidators: true, timestamps: false }
+    ).select("members nicknames");
+
+    if (!groupBeforeUpdate) {
+      return res.status(404).json({ message: "Group unavailable." });
+    }
+
+    const previousNickname = groupBeforeUpdate.nicknames?.get(userId) ?? "";
+    const username = req.user.username || "A group member";
+    let notice = null;
+
+    if (previousNickname !== nickname) {
+      notice = nickname
+        ? `${username} changed their nickname to ${nickname}.`
+        : `${username} reset their nickname.`;
+    }
+
+    const update = {
+      groupId: String(groupBeforeUpdate._id),
+      userId,
+      nickname,
+      notice,
+    };
+
+    const io = req.app.get("io");
+
+    for (const memberId of groupBeforeUpdate.members) {
+      io?.to(`user:${memberId}`).emit("group:nickname:updated", update);
+    }
+
+    return res.json(update);
+  } catch (error) {
+    next(error);
+  }
+});
 export default router;

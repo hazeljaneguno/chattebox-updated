@@ -2,6 +2,7 @@ import { useMessageExtras } from "./messageExtras.js";
 
 import { useEffect, useRef, useState } from "react";
 
+import { API_URL } from "../api.js";
 import {
   ArrowLeft,
   UserRound,
@@ -81,6 +82,8 @@ const titleMap = {
   links: "Shared links",
   pinned: "Pinned messages",
   nicknames: "Nicknames",
+  members: "Members",
+  addMembers: "Add members",
   search: "Search conversation",
   notifications: "Notifications & sounds",
   customize: "Customize chat",
@@ -92,6 +95,7 @@ const internalPages = new Set([
   "links",
   "pinned",
   "nicknames",
+  "members",
   "search",
   "notifications",
   "customize",
@@ -106,6 +110,10 @@ export default function ChatDetails({
   autoSavePhotos = false,
   onClose,
   onAction,
+  currentUserId,
+  onSaveGroupNickname,
+  onFindGroupMembers,
+  onAddGroupMember,
   onOpenBackgroundPicker,
   messages = [],
 }) {
@@ -117,6 +125,14 @@ export default function ChatDetails({
   const moreMenuRef = useRef(null);
 
   const isGroup = Boolean(chat?.isGroup);
+  const members = Array.isArray(chat?.members) ? chat.members : [];
+  const [nicknameSaving, setNicknameSaving] = useState(false);
+  const [nicknameError, setNicknameError] = useState("");
+  const [memberCandidates, setMemberCandidates] = useState([]);
+  const [memberBusy, setMemberBusy] = useState(false);
+  const [memberError, setMemberError] = useState("");
+  const canAddMembers = currentUserId != null &&
+    String(chat?.creatorId) === String(currentUserId);
   const [extras,updateExtra] = useMessageExtras(chat?.id??chat?._id);
   const allMessages = (Array.isArray(messages) ? messages : []).map((m) => ({
     ...m,
@@ -149,7 +165,12 @@ export default function ChatDetails({
         .filter((item) => item.url);
     }
     return attachmentsFor(message).flatMap((attachment) => {
-      const url = safeUrl(attachment.url || attachment.secure_url || attachment.path);
+      const source = attachment.url || attachment.secure_url || attachment.path;
+const url = safeUrl(
+  typeof source === "string" && source.startsWith("/uploads/")
+    ? `${API_URL.replace(/\/+$/, "")}${source}`
+    : source
+);
       if (!url) return [];
       const mime = String(attachment.mimeType || attachment.mimetype || attachment.type || "").toLowerCase();
       const filename = attachment.originalName || attachment.filename || attachment.name || "Shared file";
@@ -173,6 +194,7 @@ export default function ChatDetails({
   useEffect(() => {
     setPage("home");
     setNickname("");
+    setNicknameError("");
     setQuery("");
     setMoreMenuOpen(false);
   }, [chat?.id]);
@@ -279,6 +301,62 @@ export default function ChatDetails({
       nickname: value,
     });
   };
+
+  async function openAddMembers() {
+    setPage("addMembers");
+    setMemberBusy(true);
+    setMemberError("");
+    setMemberCandidates([]);
+    try {
+      setMemberCandidates(await onFindGroupMembers());
+    } catch (error) {
+      setMemberError(error.message || "Could not load people.");
+    } finally {
+      setMemberBusy(false);
+    }
+  }
+
+  async function addMember(memberId) {
+    setMemberBusy(true);
+    setMemberError("");
+    try {
+      await onAddGroupMember(chat, memberId);
+    } catch (error) {
+      setMemberError(error.message || "Could not add member.");
+    } finally {
+      setMemberBusy(false);
+    }
+  }
+
+  function memberProfile(member) {
+    const label = member.nickname || member.username || "Member";
+    const photo = member.profilePicture;
+    const avatar = photo ? safeUrl(photo.startsWith("/uploads/")
+      ? `${API_URL.replace(/\/+$/, "")}${photo}`
+      : photo) : null;
+
+    return (
+      <>
+        <span aria-hidden="true" style={{
+          position: "relative", display: "grid", placeItems: "center",
+          width: 48, height: 48, marginInline: "auto", borderRadius: "50%",
+          overflow: "hidden", background: "#ede8fb", color: "#533a83",
+          fontWeight: 600,
+        }}>
+          {label.charAt(0).toUpperCase()}
+          {avatar && (
+            <img
+              src={avatar}
+              alt=""
+              onError={(event) => { event.currentTarget.hidden = true; }}
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+            />
+          )}
+        </span>
+        <span style={{ overflowWrap: "anywhere" }}>{label}</span>
+      </>
+    );
+  }
 
   const handleSearchSubmit = (event) => {
     event.preventDefault();
@@ -441,7 +519,12 @@ export default function ChatDetails({
 
               {/* FOUR QUICK ACTIONS */}
               <div className="chat-details-quick">
-                {[
+                {(isGroup ? [
+                  ["addMembers", UserPlus, "Add"],
+                  ["nicknames", Pencil, "Nicknames"],
+                  ["search", Search, "Search"],
+                  ["customize", Palette, "Customize"],
+                ] : [
                   ["profile", UserRound, "Profile"],
                   ["search", Search, "Search"],
                   [
@@ -450,11 +533,13 @@ export default function ChatDetails({
                     "Mute",
                   ],
                   ["customize", Palette, "Customize"],
-                ].map(([action, Icon, label]) => (
+                ]).map(([action, Icon, label]) => (
                   <button
                     key={action}
                     type="button"
-                    onClick={() => open(action)}
+                    disabled={action === "addMembers" && (!canAddMembers || !onFindGroupMembers || !onAddGroupMember)}
+                    title={action === "addMembers" && !canAddMembers ? "Only the group creator can add members" : undefined}
+                    onClick={() => action === "addMembers" ? openAddMembers() : open(action)}
                   >
                     <span>
                       <Icon size={21} />
@@ -464,6 +549,24 @@ export default function ChatDetails({
                   </button>
                 ))}
               </div>
+
+              {isGroup && (
+                <section className="chat-details-section" aria-label="Group members">
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <h3>Members</h3>
+                    <button className="chat-details-item" style={{ width: "auto" }} type="button" onClick={() => open("members")}>
+                      See all
+                    </button>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, textAlign: "center" }}>
+                    {members.slice(0, 4).map((member) => (
+                      <div key={member.id ?? member._id} style={{ display: "grid", alignContent: "start", gap: 6 }}>
+                        {memberProfile(member)}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {/* SETTINGS SECTIONS */}
               {sections.map((section) => (
@@ -573,6 +676,73 @@ export default function ChatDetails({
 
                 <ChevronRight size={17} />
               </button>
+            </div>
+          ) : page === "members" ? (
+            <div className="chat-details-section">
+              {members.map((member) => (
+                <div key={member.id ?? member._id} style={{ display: "grid", gridTemplateColumns: "48px 1fr", gap: 12, alignItems: "center", marginBlock: 10 }}>
+                  {memberProfile(member)}
+                </div>
+              ))}
+              {members.length === 0 && <p>No members to display.</p>}
+            </div>
+          ) : page === "addMembers" ? (
+            <div className="chat-details-section">
+              {memberBusy && <p role="status">Working…</p>}
+              {memberError && <p role="alert">{memberError}</p>}
+              {memberCandidates.filter((candidate) => !members.some((member) =>
+                String(member.id ?? member._id) === String(candidate.id ?? candidate._id)
+              )).map((candidate) => (
+                <button className="chat-details-item" key={candidate.id ?? candidate._id} type="button" disabled={memberBusy} onClick={() => addMember(candidate.id ?? candidate._id)}>
+                  <UserPlus size={19} />
+                  <span>Add {candidate.username}</span>
+                </button>
+              ))}
+            </div>
+          ) : page === "nicknames" && isGroup ? (
+            <div className="chat-details-section">
+              <h3>Member nicknames</h3>
+              {members.map((member) => {
+                const id = member.id ?? member._id;
+                const isSelf = currentUserId != null && id != null
+                  && String(id) === String(currentUserId);
+
+                return (
+                  <div key={id} style={{ display: "grid", justifyItems: "center", gap: 8, paddingBlock: 12, textAlign: "center" }}>
+                    {memberProfile(member)}
+                    {isSelf && (
+                      <button
+                        type="button"
+                        disabled={nicknameSaving || !onSaveGroupNickname}
+                        onClick={async () => {
+                          const value = window.prompt(
+                            "Your nickname in this group. Leave blank to reset.",
+                            member.nickname || ""
+                          );
+                          if (value === null) return;
+                          if (value.trim().length > 60) {
+                            setNicknameError("Use at most 60 characters.");
+                            return;
+                          }
+                          setNicknameError("");
+                          setNicknameSaving(true);
+                          try {
+                            await onSaveGroupNickname(chat, value.trim());
+                          } catch (error) {
+                            setNicknameError(error.message || "Could not save nickname.");
+                          } finally {
+                            setNicknameSaving(false);
+                          }
+                        }}
+                      >
+                        {nicknameSaving ? "Saving…" : "Set nickname"}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {members.length === 0 && <p>No members to display.</p>}
+              {nicknameError && <p role="alert">{nicknameError}</p>}
             </div>
           ) : page === "nicknames" ? (
             /* NICKNAMES */

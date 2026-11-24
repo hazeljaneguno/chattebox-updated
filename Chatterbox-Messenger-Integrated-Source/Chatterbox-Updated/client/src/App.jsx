@@ -49,6 +49,27 @@ import useWebRTC from "./hooks/useWebRTC.js";
 import useConversationSettings from "./hooks/useConversationSettings.js";
 import useMessageSocketEvents from "./hooks/useMessageSocketEvents.js";
 import { listenForBubbleNavigation } from "./utils/bubbleNavigation.js";
+function groupBackgroundNotice(update) {
+  const username = update?.changedBy?.username;
+  const background = update?.background;
+
+  if (!username || !background) return null;
+  if (background === "default") return `${username} reset the chat background.`;
+
+  const backgroundName = background.charAt(0).toUpperCase() + background.slice(1);
+  return `${username} changed the chat background to ${backgroundName}.`;
+}
+
+function groupCallStartNotice(call, members = []) {
+  const host = call.hostId;
+  const hostId = host?._id ?? host?.id ?? host;
+  const member = members.find((item) => hostId && sameId(item.id ?? item._id, hostId));
+  const name = member?.nickname || call.hostName || host?.username
+    || call.callerName || member?.username || "A group member";
+  const kind = call.callType === "audio" ? "voice" : "video";
+  return `${name} started a group ${kind} call.`;
+}
+
 function updateGroupCallHistory(chats, call, ended = false) {
   const groupId = String(call?.groupId?._id ?? call?.groupId?.id ?? call?.groupId ?? "");
   const callId = String(call?.callId ?? "");
@@ -244,6 +265,61 @@ const [callMessageNotifications, setCallMessageNotifications] = useState({});
   const activeChat = chats.find((chat) =>
     sameId(chat.id, activeId)
   );
+  const applyGroupNickname = useCallback((update) => {
+    if (!update?.groupId || !update.userId || typeof update.nickname !== "string") return;
+
+    function updateGroup(group) {
+      if (!sameId(group.id ?? group._id, update.groupId) || !Array.isArray(group.members)) {
+        return group;
+      }
+      return {
+        ...group,
+        members: group.members.map((member) =>
+          sameId(member.id ?? member._id, update.userId)
+            ? { ...member, nickname: update.nickname }
+            : member
+        ),
+      };
+    }
+
+    setGroups((previous) => previous.map(updateGroup));
+    setChats((previous) => previous.map((chat) => chat.isGroup ? updateGroup(chat) : chat));
+  }, [setGroups, setChats]);
+
+  const applyGroupMembers = useCallback(({ group } = {}) => {
+    if (!group?.id || !Array.isArray(group.members)) return;
+
+    setGroups((previous) => previous.some((item) => sameId(item.id, group.id))
+      ? previous.map((item) => sameId(item.id, group.id) ? { ...item, ...group } : item)
+      : [...previous, group]);
+    setChats((previous) => previous.some((chat) => chat.isGroup && sameId(chat.id, group.id))
+      ? previous.map((chat) => chat.isGroup && sameId(chat.id, group.id) ? { ...chat, ...group } : chat)
+      : [...previous, { ...group, isGroup: true, messages: [], unread: 0 }]);
+  }, [setGroups, setChats]);
+
+  useEffect(() => {
+    if (!socket) return;
+    socket.on("group:members:updated", applyGroupMembers);
+    return () => socket.off("group:members:updated", applyGroupMembers);
+  }, [socket, applyGroupMembers]);
+
+  const conversationChat = useMemo(() => {
+    if (!activeChat?.isGroup || !Array.isArray(activeChat.members)) return activeChat;
+
+    const nicknames = new Map(activeChat.members
+      .filter((member) => member.nickname)
+      .map((member) => [String(member.id ?? member._id), member.nickname]));
+
+    if (!nicknames.size || !Array.isArray(activeChat.messages)) return activeChat;
+    return {
+      ...activeChat,
+      messages: activeChat.messages.map((message) => {
+        const nickname = nicknames.get(String(message.senderId));
+        return nickname ? { ...message, senderName: nickname } : message;
+      }),
+    };
+  }, [activeChat]);
+
 const showGroupCallChat = Boolean(
   activeGroupCall &&
   callChatPanel &&
@@ -302,6 +378,38 @@ const {
       setToast("");
     }, 2800);
   }, []);
+
+  useEffect(() => {
+    if (!socket) return;
+
+    function handleGroupNicknameUpdated(update) {
+      applyGroupNickname(update);
+
+      if (
+        typeof update?.notice === "string" &&
+        sameId(activeIdRef.current, update.groupId)
+      ) {
+        showNotice(update.notice);
+      }
+    }
+
+    socket.on("group:nickname:updated", handleGroupNicknameUpdated);
+    return () => socket.off("group:nickname:updated", handleGroupNicknameUpdated);
+  }, [socket, applyGroupNickname, showNotice]);
+
+  useEffect(() => {
+    if (!socket) return;
+
+    function handleGroupBackgroundNotice(update) {
+      if (!update?.groupId || !sameId(activeIdRef.current, update.groupId)) return;
+
+      const notice = groupBackgroundNotice(update);
+      if (notice) showNotice(notice);
+    }
+
+    socket.on("group:background:updated", handleGroupBackgroundNotice);
+    return () => socket.off("group:background:updated", handleGroupBackgroundNotice);
+  }, [socket, showNotice]);
 
   // =========================
   // 14. MESSAGE REQUESTS
@@ -476,6 +584,11 @@ useEffect(() => {
     setIncomingGroupCall(call);
     setGroupCallStatus("Incoming group call");
     setChats((previous) => updateGroupCallHistory(previous, call));
+
+    if (sameId(activeIdRef.current, call.groupId)) {
+      const chat = chatsRef.current.find((item) => item.isGroup && sameId(item.id, call.groupId));
+      showNotice(groupCallStartNotice(call, chat?.members));
+    }
   };
 
   // 2. Invitation accepted
@@ -1331,6 +1444,15 @@ const handleStartGroupCall = async (
       updateGroupCallHistory(previous, { ...newCall, groupId: chat.id })
     );
 
+    if (sameId(activeIdRef.current, chat.id)) {
+      showNotice(groupCallStartNotice({
+        ...newCall,
+        callType: newCall.callType ?? callType,
+        hostId: newCall.hostId ?? authenticatedUserId,
+        hostName: user?.username,
+      }, chat.members));
+    }
+
     // STEP 4: Join the newly created call as its host.
     await joinExistingGroupCall(
       chat,
@@ -1737,7 +1859,10 @@ async function handleBackgroundChange(background) {
 
   try {
     if (activeChat.isGroup) {
-      await api.updateGroupBackground(chatId, background);
+      const update = await api.updateGroupBackground(chatId, background);
+      if (!socket?.connected && sameId(activeIdRef.current, chatId)) {
+        showNotice(groupBackgroundNotice(update) || "Chat background updated.");
+      }
 
       setChats((previous) =>
         previous.map((chat) =>
@@ -1763,7 +1888,7 @@ async function handleBackgroundChange(background) {
     }
 
     setBackgroundPickerOpen(false);
-    showNotice("Chat background updated.");
+    if (!activeChat.isGroup) showNotice("Chat background updated.");
   } catch (error) {
     console.error("Could not save chat background:", error);
     setError(error.message || "Could not save the chat background.");
@@ -2888,6 +3013,20 @@ if (!user) {
 {showChatDetails && activeChat && (
   <ChatDetails
     chat={activeChat}
+    currentUserId={user?.id ?? user?._id ?? user?.userId}
+    onFindGroupMembers={async () => {
+      const { users } = await api.users();
+      return Array.isArray(users) ? users : [];
+    }}
+    onAddGroupMember={async (chat, memberId) => {
+      const update = await api.addGroupMembers(chat.id ?? chat._id, [memberId]);
+      applyGroupMembers(update);
+    }}
+    onSaveGroupNickname={async (chat, nickname) => {
+      const update = await api.updateGroupNickname(chat.id ?? chat._id, nickname);
+      applyGroupNickname(update);
+      if (!socket?.connected && update.notice) showNotice(update.notice);
+    }}
     messages={activeChat.messages || []}
     online={
       !activeChat.isGroup &&
@@ -2949,7 +3088,7 @@ onAction={async (action, payload) => {
 
 
 <ConversationBody
-  activeChat={activeChat}
+  activeChat={conversationChat}
   loadingMessages={loadingMessages}
   user={user}
   socketRef={socketRef}

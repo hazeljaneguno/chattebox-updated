@@ -27,6 +27,11 @@ const groupSchema = new mongoose.Schema(
         required: true,
       },
     ],
+    nicknames: {
+      type: Map,
+      of: { type: String, trim: true, maxlength: 60 },
+      default: () =>({}),
+    },
     
   },
   { timestamps: true }
