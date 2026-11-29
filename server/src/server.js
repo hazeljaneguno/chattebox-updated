@@ -118,7 +118,6 @@ app.use("/api/uploads", uploadRoutes);
 app.use("/api/messages", messageRoutes);
 
 app.use("/api/messages", messageRoutes);
-app.use("/api/social/discover", discoverRoutes);
 
 app.use("/api/social/discover", discoverRoutes);
 app.use("/api/social", socialRoutes);
