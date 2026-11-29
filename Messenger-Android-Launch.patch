@@ -1,0 +1,14 @@
+diff --git a/client/src/App.jsx b/client/src/App.jsx
+index 51eeb8a..389bf83 100644
+--- a/client/src/App.jsx
++++ b/client/src/App.jsx
+@@ -3179,8 +3179,7 @@ const typingMessage =
+             try {
+               await SocialBridge.openSocial();
+             } catch (error) {
+-              socialWebDialog.current?.showModal();
+-              setSocialWebOpen(true);
++              showNotice(error?.message || "Install Chatterbox Social to open it.");
+             }
+           }}
+           onlineIds={onlineIds}

@@ -3179,8 +3179,7 @@ const typingMessage =
             try {
               await SocialBridge.openSocial();
             } catch (error) {
-              socialWebDialog.current?.showModal();
-              setSocialWebOpen(true);
+              showNotice(error?.message || "Install Chatterbox Social to open it.");
             }
           }}
           onlineIds={onlineIds}
