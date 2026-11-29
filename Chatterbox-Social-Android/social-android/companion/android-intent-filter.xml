@@ -1,0 +1,7 @@
+<!-- Place inside the existing Chatterbox launcher activity in its AndroidManifest.xml. -->
+<intent-filter xmlns:android="http://schemas.android.com/apk/res/android">
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="chatterbox" android:host="open" />
+</intent-filter>
