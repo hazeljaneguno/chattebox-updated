@@ -1,3 +1,4 @@
+import SocialDiscover from "./components/SocialDiscover.jsx";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
   useCallback,
@@ -188,6 +189,8 @@ const [messageJump, setMessageJump] = useState(null);
   const [socket, setSocket] = useState(null);
 
   const [socialDestination, setSocialDestination] = useState(null);
+  const socialWebDialog = useRef(null);
+  const [socialWebOpen, setSocialWebOpen] = useState(false);
   const [chatFilter, setChatFilter] = useState("all");
   const [missedCalls, setMissedCalls] = useState([]);
 
@@ -3169,13 +3172,15 @@ const typingMessage =
           setChatFilter={setChatFilter}
           onOpenSocial={async () => {
             if (Capacitor.getPlatform() !== "android") {
-              showNotice("Open Chatterbox Social on your Android phone.");
+              socialWebDialog.current?.showModal();
+              setSocialWebOpen(true);
               return;
             }
             try {
               await SocialBridge.openSocial();
             } catch (error) {
-              showNotice(error.message || "Install Chatterbox Social to open it.");
+              socialWebDialog.current?.showModal();
+              setSocialWebOpen(true);
             }
           }}
           onlineIds={onlineIds}
@@ -3696,6 +3701,24 @@ onAction={async (action, payload) => {
         }
       />
 
+      <dialog
+        ref={socialWebDialog}
+        aria-labelledby="social-dialog-heading"
+        style={{ width: "min(100% - 24px, 720px)", maxHeight: "90dvh", padding: 16, borderRadius: 18 }}
+        onClose={() => setSocialWebOpen(false)}
+      >
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <h2 id="social-dialog-heading">Chatterbox Social</h2>
+          <a href="chatterbox-social://open">Open Android app</a>
+          <button type="button" onClick={() => socialWebDialog.current?.close()}>Close</button>
+        </div>
+        {socialWebOpen && (
+          <SocialDiscover socket={socket} onMessage={(person) => {
+            socialWebDialog.current?.close();
+            selectChat({ ...person, id: person.id, name: person.username || person.name });
+          }} />
+        )}
+      </dialog>
     </main>
   );
 }
