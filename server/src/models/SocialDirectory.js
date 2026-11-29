@@ -27,3 +27,10 @@ export const SocialPost = mongoose.model("SocialPost", new Schema({
     default: undefined,
   },
 }, { timestamps: true }));
+
+export const SocialInvite = mongoose.model("SocialInvite", new Schema({
+  _id: String,
+  page: { type: Schema.Types.ObjectId, ref: "SocialPage", required: true },
+  sender: user,
+  recipient: user,
+}, { timestamps: true }).index({ recipient: 1, createdAt: -1 }));

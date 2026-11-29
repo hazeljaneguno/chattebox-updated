@@ -6,7 +6,7 @@ import mongoose from "mongoose";
 import { requireAuth } from "../middleware/requireAuth.js";
 import User from "../models/User.js";
 import Conversation from "../models/Conversation.js";
-import { SocialLink, SocialPage, SocialPost } from "../models/SocialDirectory.js";
+import { SocialInvite, SocialLink, SocialPage, SocialPost } from "../models/SocialDirectory.js";
 
 const formats = new Map([
   ["image/jpeg", { extension: ".jpg", kind: "image", valid: (b) => b.subarray(0, 3).equals(Buffer.from([255, 216, 255])) }],
@@ -54,13 +54,15 @@ router.get("/", async (req, res, next) => {
     const blocked = await blockedIds(viewer);
     const q = clean(req.query.q, 80);
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    const [people, pages, posts, followers, me] = await Promise.all([
+    const [people, pages, posts, followers, me, invitations] = await Promise.all([
       User.find({ _id: { $nin: blocked }, username: pattern }).select(profileFields).sort({ username: 1 }).limit(30).lean(),
       SocialPage.find({ owner: { $nin: blocked }, name: pattern }).sort({ createdAt: -1 }).limit(30).lean(),
       q ? [] : SocialPost.find({ author: { $nin: blocked } }).sort({ createdAt: -1 }).limit(30).populate("author", profileFields).lean(),
       SocialLink.find({ kind: "follow", target: viewer, actor: { $nin: blocked } })
         .sort({ createdAt: -1 }).limit(25).populate("actor", profileFields).lean(),
       User.findById(viewer).select(profileFields).lean(),
+      q ? [] : SocialInvite.find({ recipient: viewer, sender: { $nin: blocked } })
+        .sort({ createdAt: -1 }).limit(30).populate("page", "name").lean(),
     ]);
     const targets = [viewer, ...people.map((p) => p._id), ...pages.map((p) => p._id), ...followers.map((f) => f.actor?._id).filter(Boolean)];
     const links = await SocialLink.aggregate([
@@ -75,6 +77,9 @@ router.get("/", async (req, res, next) => {
     };
     res.json({
       me: entry(me),
+      invitations: invitations.filter((invite) => invite.page).map((invite) => ({
+        id: invite._id, name: invite.page.name,
+      })),
       people: people.map(entry),
       followers: followers.filter((f) => f.actor).map((f) => ({ ...entry(f.actor), date: f.createdAt })),
       pages: pages.map((p) => {
@@ -214,6 +219,58 @@ router.put("/links/:kind/:target", async (req, res, next) => {
       }
     }
     if (kind === "follow") notify(req, id);
+    notify(req, actor);
+    return res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/pages/:pageId/invite", async (req, res, next) => {
+  try {
+    const sender = req.user._id;
+    const { pageId } = req.params;
+    const { recipientId } = req.body || {};
+    if (!mongoose.isObjectIdOrHexString(pageId) || !mongoose.isObjectIdOrHexString(recipientId) || typeof recipientId !== "string" || sameId(sender, recipientId.toLowerCase())) {
+      return res.status(400).json({ message: "Choose a page and another person." });
+    }
+    const page = await SocialPage.findOne({ _id: pageId, owner: sender }).select("_id").lean();
+    if (!page || !await User.exists({ _id: recipientId }) || (await blockedIds(sender)).some((id) => sameId(id, recipientId))) {
+      return res.status(403).json({ message: "This person or page is unavailable." });
+    }
+    if (await SocialLink.exists({ _id: `join:${recipientId}:${pageId}` })) {
+      return res.status(409).json({ message: "This person already joined." });
+    }
+    const now = new Date();
+    await SocialInvite.updateOne({ _id: `${page._id}:${recipientId.toLowerCase()}` },
+      { $setOnInsert: { page: page._id, sender, recipient: recipientId, createdAt: now, updatedAt: now } },
+      { upsert: true, timestamps: false });
+    notify(req, recipientId);
+    return res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/invitations/:inviteId", async (req, res, next) => {
+  try {
+    const actor = req.user._id;
+    const { inviteId } = req.params;
+    const action = req.body?.action;
+    if (!["join", "decline"].includes(action) || !/^[a-f0-9]{24}:[a-f0-9]{24}$/i.test(inviteId)) {
+      return res.status(400).json({ message: "Invalid invitation action." });
+    }
+    const invite = await SocialInvite.findOne({ _id: inviteId, recipient: actor }).lean();
+    if (!invite) return res.status(404).json({ message: "Invitation is unavailable." });
+    if (action === "join") {
+      if (!await SocialPage.exists({ _id: invite.page, owner: invite.sender }) ||
+          (await blockedIds(actor)).some((id) => sameId(id, invite.sender))) {
+        return res.status(403).json({ message: "This page is unavailable." });
+      }
+      await SocialLink.updateOne({ _id: `join:${actor}:${invite.page}` },
+        { $setOnInsert: { kind: "join", actor, target: invite.page } }, { upsert: true });
+    }
+    await SocialInvite.deleteOne({ _id: inviteId, recipient: actor });
     notify(req, actor);
     return res.json({ ok: true });
   } catch (error) {
