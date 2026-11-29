@@ -32,12 +32,14 @@ function receivePostMedia(req, res, next) {
 
 const router = Router();
 router.use(requireAuth);
-const profileFields = "username profilePicture digitalCreator";
+const profileFields = "username profilePicture digitalCreator creatorBio creatorCategory creatorCover";
 const sameId = (a, b) => String(a) === String(b);
 const clean = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
 const profile = (person) => ({
   id: String(person._id), username: person.username,
   profilePicture: person.profilePicture || "", digitalCreator: Boolean(person.digitalCreator),
+  creatorBio: person.creatorBio || "", creatorCategory: person.creatorCategory || "",
+  creatorCover: person.creatorCover || "",
 });
 const notify = (req, id) => req.app.get("io")?.to(`user:${id}`).emit("social:updated");
 
@@ -60,7 +62,7 @@ router.get("/", async (req, res, next) => {
         .sort({ createdAt: -1 }).limit(25).populate("actor", profileFields).lean(),
       User.findById(viewer).select(profileFields).lean(),
     ]);
-    const targets = [...people.map((p) => p._id), ...pages.map((p) => p._id), ...followers.map((f) => f.actor?._id).filter(Boolean)];
+    const targets = [viewer, ...people.map((p) => p._id), ...pages.map((p) => p._id), ...followers.map((f) => f.actor?._id).filter(Boolean)];
     const links = await SocialLink.aggregate([
       { $match: { target: { $in: targets }, actor: { $nin: blocked } } },
       { $group: { _id: { target: "$target", kind: "$kind" }, count: { $sum: 1 },
@@ -72,7 +74,7 @@ router.get("/", async (req, res, next) => {
       return { ...profile(p), followers: info?.count || 0, following: Boolean(info?.mine) };
     };
     res.json({
-      me: profile(me),
+      me: entry(me),
       people: people.map(entry),
       followers: followers.filter((f) => f.actor).map((f) => ({ ...entry(f.actor), date: f.createdAt })),
       pages: pages.map((p) => {
@@ -91,8 +93,47 @@ router.get("/", async (req, res, next) => {
 
 router.patch("/profile", async (req, res, next) => {
   try {
-    if (typeof req.body?.digitalCreator !== "boolean") return res.status(400).json({ message: "Choose a profile type." });
-    await User.updateOne({ _id: req.user._id }, { $set: { digitalCreator: req.body.digitalCreator } });
+    const input = req.body ?? {};
+    const fields = {};
+    if (typeof input.digitalCreator === "boolean") fields.digitalCreator = input.digitalCreator;
+    if (typeof input.creatorBio === "string") fields.creatorBio = clean(input.creatorBio, 240);
+    if (typeof input.creatorCategory === "string") fields.creatorCategory = clean(input.creatorCategory, 40);
+    if (!Object.keys(fields).length) return res.status(400).json({ message: "Enter profile details." });
+    const filter = { _id: req.user._id };
+    if ("creatorBio" in fields || "creatorCategory" in fields) filter.digitalCreator = true;
+    const result = await User.updateOne(filter, { $set: fields });
+    if (!result.matchedCount) return res.status(403).json({ message: "Enable creator mode first." });
+    notify(req, req.user._id);
+    return res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/profile/cover", receivePostMedia, async (req, res, next) => {
+  try {
+    const file = req.file;
+    const format = formats.get(file?.mimetype);
+    if (format?.kind !== "image" || !format.valid(file.buffer)) {
+      return res.status(415).json({ message: "Choose a JPEG, PNG, or WebP cover photo." });
+    }
+    const filter = { _id: req.user._id, digitalCreator: true };
+    if (!await User.exists(filter)) return res.status(403).json({ message: "Enable creator mode first." });
+    const filename = randomUUID() + format.extension;
+    await saveAttachment(filename, file);
+    const previous = await User.findOneAndUpdate(filter, { $set: { creatorCover: `/uploads/${filename}` } })
+      .select("creatorCover").lean();
+    const obsolete = previous ? previous.creatorCover?.replace(/^\/uploads\//, "") : filename;
+    if (obsolete && /^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(obsolete)) {
+      try {
+        const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "chatAttachments" });
+        const [stored] = await bucket.find({ filename: obsolete }).limit(1).toArray();
+        if (stored) await bucket.delete(stored._id);
+      } catch (error) {
+        console.error("Could not remove the old creator cover.", error);
+      }
+    }
+    if (!previous) return res.status(403).json({ message: "Enable creator mode first." });
     notify(req, req.user._id);
     return res.json({ ok: true });
   } catch (error) {

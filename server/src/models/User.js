@@ -28,6 +28,9 @@ const userSchema = new mongoose.Schema(
     },
     
 digitalCreator: { type: Boolean, default: false },
+creatorBio: { type: String, default: "", maxlength: 240 },
+creatorCategory: { type: String, default: "", maxlength: 40 },
+creatorCover: { type: String, default: "" },
 profilePicture: {
   type: String,
   default: "",
