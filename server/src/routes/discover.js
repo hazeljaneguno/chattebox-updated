@@ -1,9 +1,34 @@
+import { randomUUID } from "node:crypto";
+import multer from "multer";
+import { saveAttachment } from "../services/attachmentStorage.js";
 import { Router } from "express";
 import mongoose from "mongoose";
 import { requireAuth } from "../middleware/requireAuth.js";
 import User from "../models/User.js";
 import Conversation from "../models/Conversation.js";
 import { SocialLink, SocialPage, SocialPost } from "../models/SocialDirectory.js";
+
+const formats = new Map([
+  ["image/jpeg", { extension: ".jpg", kind: "image", valid: (b) => b.subarray(0, 3).equals(Buffer.from([255, 216, 255])) }],
+  ["image/png", { extension: ".png", kind: "image", valid: (b) => b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) }],
+  ["image/webp", { extension: ".webp", kind: "image", valid: (b) => b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP" }],
+  ["video/mp4", { extension: ".mp4", kind: "video", valid: (b) => b.length >= 12 && b.toString("ascii", 4, 8) === "ftyp" }],
+]);
+const postUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 1, fieldSize: 8192 },
+}).single("file");
+
+function receivePostMedia(req, res, next) {
+  if (!req.is("multipart/form-data")) return next();
+  postUpload(req, res, (error) => {
+    if (!error) return next();
+    const oversized = error.code === "LIMIT_FILE_SIZE";
+    res.status(oversized ? 413 : 400).json({
+      message: oversized ? "Choose a file 10 MB or smaller." : "Unable to read the post attachment.",
+    });
+  });
+}
 
 const router = Router();
 router.use(requireAuth);
@@ -56,7 +81,7 @@ router.get("/", async (req, res, next) => {
           members: info?.count || 0, joined: Boolean(info?.mine), owned: sameId(p.owner, viewer) };
       }),
       posts: posts.filter((p) => p.author).map((p) => ({
-        id: String(p._id), author: profile(p.author), text: p.text, date: p.createdAt,
+        id: String(p._id), author: profile(p.author), text: p.text, date: p.createdAt, media: p.media ?? null,
       })),
     });
   } catch (error) {
@@ -86,13 +111,38 @@ router.post("/pages", async (req, res, next) => {
   }
 });
 
-router.post("/posts", async (req, res, next) => {
+router.post("/posts", receivePostMedia, async (req, res, next) => {
+  let uploadedFilename;
   try {
     const text = clean(req.body?.text, 1200);
-    if (!text) return res.status(400).json({ message: "Write a post first." });
-    await SocialPost.create({ author: req.user._id, text });
+    const file = req.file;
+    if (!text && !file) return res.status(400).json({ message: "Add text, a photo, or a video." });
+
+    let media;
+    if (file) {
+      const format = formats.get(file.mimetype);
+      if (!format?.valid(file.buffer)) {
+        return res.status(415).json({ message: "Choose a JPEG, PNG, WebP, or MP4 file." });
+      }
+      uploadedFilename = randomUUID() + format.extension;
+      await saveAttachment(uploadedFilename, file);
+      media = { url: `/uploads/${uploadedFilename}`, kind: format.kind };
+    }
+
+    await SocialPost.create({ author: req.user._id, text, media });
     return res.status(201).json({ ok: true });
   } catch (error) {
+    if (uploadedFilename) {
+      try {
+        const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "chatAttachments" });
+        const [stored] = await bucket.find({ filename: uploadedFilename }).limit(1).toArray();
+        if (stored && !await SocialPost.exists({ "media.url": `/uploads/${uploadedFilename}` })) {
+          await bucket.delete(stored._id);
+        }
+      } catch (cleanupError) {
+        console.error("Could not clean up failed social upload.", cleanupError);
+      }
+    }
     next(error);
   }
 });

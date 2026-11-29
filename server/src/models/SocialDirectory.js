@@ -18,5 +18,12 @@ export const SocialLink = mongoose.model("SocialLink", new Schema({
 
 export const SocialPost = mongoose.model("SocialPost", new Schema({
   author: user,
-  text: { type: String, required: true, maxlength: 1200 },
+  text: { type: String, default: "", maxlength: 1200 },
+  media: {
+    type: new Schema({
+      url: { type: String, required: true },
+      kind: { type: String, enum: ["image", "video"], required: true },
+    }, { _id: false }),
+    default: undefined,
+  },
 }, { timestamps: true }));
