@@ -23,6 +23,7 @@ import groupCallRoutes from "./routes/groupCalls.js";
 import { serveAttachment } from "./services/attachmentStorage.js";
 import uploadRoutes from "./routes/uploads.js";
 import messageRoutes from "./routes/messages.js";
+import discoverRoutes from "./routes/discover.js";
 
 import { configureSocketAuth } from "./utils/socketAuth.js";
 import { registerSocketHandlers } from "./sockets/index.js";
@@ -114,6 +115,9 @@ app.use("/api/group-calls", groupCallRoutes);
 app.use("/api/uploads", uploadRoutes);
 
 app.use("/api/messages", messageRoutes);
+
+app.use("/api/messages", messageRoutes);
+app.use("/api/social/discover", discoverRoutes);
 
 const io = new Server(server, {
   cors: {
