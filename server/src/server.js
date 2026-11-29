@@ -24,6 +24,7 @@ import { serveAttachment } from "./services/attachmentStorage.js";
 import uploadRoutes from "./routes/uploads.js";
 import messageRoutes from "./routes/messages.js";
 import discoverRoutes from "./routes/discover.js";
+import socialRoutes from "./routes/social.js";
 
 import { configureSocketAuth } from "./utils/socketAuth.js";
 import { registerSocketHandlers } from "./sockets/index.js";
@@ -118,6 +119,9 @@ app.use("/api/messages", messageRoutes);
 
 app.use("/api/messages", messageRoutes);
 app.use("/api/social/discover", discoverRoutes);
+
+app.use("/api/social/discover", discoverRoutes);
+app.use("/api/social", socialRoutes);
 
 const io = new Server(server, {
   cors: {
