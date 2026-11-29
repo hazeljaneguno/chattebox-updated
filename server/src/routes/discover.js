@@ -7,6 +7,7 @@ import { requireAuth } from "../middleware/requireAuth.js";
 import User from "../models/User.js";
 import Conversation from "../models/Conversation.js";
 import { SocialInvite, SocialLink, SocialPage, SocialPost } from "../models/SocialDirectory.js";
+import pageProfiles from "./pageProfiles.js";
 
 const formats = new Map([
   ["image/jpeg", { extension: ".jpg", kind: "image", valid: (b) => b.subarray(0, 3).equals(Buffer.from([255, 216, 255])) }],

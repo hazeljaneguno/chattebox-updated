@@ -1,0 +1,74 @@
+--- a/server/src/routes/auth.js
++++ b/server/src/routes/auth.js
+@@ -2,2 +2,4 @@
+ import { Router } from "express";
++import { createHash, randomBytes } from "node:crypto";
++import mongoose from "mongoose";
+ import bcrypt from "bcryptjs";
+@@ -189,2 +191,66 @@
+ 
++const socialHandoffSchema = new mongoose.Schema({
++  _id: String,
++  account: { type: mongoose.Schema.Types.ObjectId, required: true },
++  expiresAt: { type: Date, required: true, expires: 0 },
++});
++const SocialHandoff = mongoose.model("SocialHandoff", socialHandoffSchema);
++const handoffKey = (code) => createHash("sha256").update(code).digest("hex");
++
++router.post("/social-handoff/start", requireAuth, async (req, res, next) => {
++  try {
++    res.set("Cache-Control", "no-store");
++    const code = randomBytes(32).toString("hex");
++    await SocialHandoff.create({
++      _id: handoffKey(code),
++      account: req.user._id,
++      expiresAt: new Date(Date.now() + 120_000),
++    });
++    res.status(201).json({ code });
++  } catch (error) {
++    next(error);
++  }
++});
++
++async function getHandoff(req, res, next) {
++  try {
++    res.set("Cache-Control", "no-store");
++    const code = req.body?.code;
++    if (typeof code !== "string" || !/^[0-9a-f]{64}$/.test(code)) {
++      return res.status(400).json({ message: "Open Messenger from Social again." });
++    }
++    req.handoffFilter = { _id: handoffKey(code), expiresAt: { $gt: new Date() } };
++    const handoff = await SocialHandoff.findOne(req.handoffFilter).lean();
++    req.handoffUser = handoff && await User.findById(handoff.account);
++    if (!req.handoffUser) {
++      return res.status(410).json({ message: "This sign-in request expired. Open Messenger from Social again." });
++    }
++    next();
++  } catch (error) {
++    next(error);
++  }
++}
++
++router.post("/social-handoff/preview", getHandoff, (req, res) => {
++  res.json({ id: String(req.handoffUser._id), username: req.handoffUser.username });
++});
++
++router.post("/social-handoff/exchange", getHandoff, async (req, res, next) => {
++  try {
++    const user = req.handoffUser;
++    const token = jwt.sign({ userId: String(user._id) }, config.jwtSecret, { expiresIn: "7d" });
++    const consumed = await SocialHandoff.findOneAndDelete({
++      ...req.handoffFilter, account: user._id, expiresAt: { $gt: new Date() },
++    });
++    if (!consumed) return res.status(410).json({ message: "Open Messenger from Social again." });
++    res.cookie("chatterbox_session", token, cookieOptions());
++    res.json({
++      user: publicUser(user),
++      ...(req.headers["x-chatterbox-native"] === "android" ? { token } : {}),
++    });
++  } catch (error) {
++    next(error);
++  }
++});
++
+ router.get("/me", requireAuth, (req, res) => {

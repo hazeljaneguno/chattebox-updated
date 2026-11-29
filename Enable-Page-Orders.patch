@@ -1,0 +1,22 @@
+--- a/server/src/routes/discover.js
++++ b/server/src/routes/discover.js
+@@ -3,4 +3,5 @@
+ import { saveAttachment } from "../services/attachmentStorage.js";
+ import { Router } from "express";
++import pageOrders from "./pageOrders.js";
+ import mongoose from "mongoose";
+ import { requireAuth } from "../middleware/requireAuth.js";
+@@ -33,4 +34,5 @@
+ const router = Router();
+ router.use(requireAuth);
++router.use("/pages/:pageId/orders", pageOrders);
+ const profileFields = "username profilePicture digitalCreator creatorBio creatorCategory creatorCover";
+ const sameId = (a, b) => String(a) === String(b);
+--- a/server/src/models/SocialDirectory.js
++++ b/server/src/models/SocialDirectory.js
+@@ -6,4 +6,5 @@
+ export const SocialPage = mongoose.model("SocialPage", new Schema({
+   owner: user,
++  acceptsOrders: { type: Boolean, default: false },
+   name: { type: String, required: true, maxlength: 80 },
+   description: { type: String, default: "", maxlength: 240 },

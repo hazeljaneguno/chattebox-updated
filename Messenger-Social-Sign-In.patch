@@ -1,0 +1,74 @@
+--- a/client/android/app/src/main/java/com/hazeljane/chatterbox/SocialBridge.java
++++ b/client/android/app/src/main/java/com/hazeljane/chatterbox/SocialBridge.java
+@@ -53,2 +53,7 @@
+         destination.put("name", name == null ? "" : name.substring(0, Math.min(name.length(), 80)));
++        String code = intent.getStringExtra("com.chatterbox.social.SIGN_IN_CODE");
++        intent.removeExtra("com.chatterbox.social.SIGN_IN_CODE");
++        if (code != null && code.matches("[0-9a-f]{64}")) {
++            destination.put("signInCode", code);
++        }
+         notifyListeners("destination", destination, true);
+--- a/client/src/api.js
++++ b/client/src/api.js
+@@ -156,3 +156,4 @@
+     path === "/api/auth/login" ||
+-    path === "/api/auth/signup";
++    path === "/api/auth/signup" ||
++    path === "/api/auth/social-handoff/exchange";
+ 
+@@ -260,2 +261,10 @@
+     }),
++
++  previewSocialSignIn: (code) => request("/api/auth/social-handoff/preview", {
++    method: "POST", body: JSON.stringify({ code }),
++  }),
++
++  exchangeSocialSignIn: (code) => request("/api/auth/social-handoff/exchange", {
++    method: "POST", body: JSON.stringify({ code }),
++  }),
+ 
+--- a/client/src/App.jsx
++++ b/client/src/App.jsx
+@@ -152,2 +152,4 @@
+   const [checkingSession, setCheckingSession] = useState(true);
++  const [socialSignIn, setSocialSignIn] = useState(null);
++  const lastSocialCode = useRef(null);
+ 
+@@ -2515,4 +2517,9 @@
+   const url = new URL(window.location.href);
+-  const receive = ({ id, name = "" }) => {
+-    if (id === "inbox" || /^[a-f0-9]{24}$/i.test(id || "")) setSocialDestination({ id, name });
++  const receive = ({ id, name = "", signInCode }) => {
++    if (id !== "inbox" && !/^[a-f0-9]{24}$/i.test(id || "")) return;
++    if (signInCode && Capacitor.getPlatform() === "android") {
++      setSocialSignIn({ id, name, code: signInCode });
++    } else {
++      setSocialDestination({ id, name });
++    }
+   };
+@@ -2533,2 +2540,25 @@
+ }, []);
++
++useEffect(() => {
++  if (checkingSession || !socialSignIn || lastSocialCode.current === socialSignIn.code) return;
++  const { id, name, code } = socialSignIn;
++  lastSocialCode.current = code;
++  async function signInFromSocial() {
++    const preview = await api.previewSocialSignIn(code);
++    const currentId = user?.id ?? user?._id ?? user?.userId;
++    if (currentId && String(currentId) !== preview.id) {
++      window.alert(`Messenger is signed in to a different account. Sign out and open Messenger from Social again to continue as ${preview.username}.`);
++      return;
++    }
++    if (!currentId) {
++      if (!window.confirm(`Continue to Messenger as ${preview.username}?`)) return;
++      const result = await api.exchangeSocialSignIn(code);
++      setUser(result.user);
++      setError("");
++    }
++    setSocialDestination({ id, name });
++  }
++  signInFromSocial().catch((error) => window.alert(error.message || "Could not sign in from Social."));
++}, [checkingSession, socialSignIn, user]);
++
+ 

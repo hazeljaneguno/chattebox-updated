@@ -1,0 +1,10 @@
+--- a/server/src/routes/discover.js
++++ b/server/src/routes/discover.js
+@@ -4,2 +4,3 @@
+ import { Router } from "express";
++import pageProfiles from "./pageProfiles.js";
+ import mongoose from "mongoose";
+@@ -34,2 +35,3 @@
+ router.use(requireAuth);
++router.use("/page-profiles", pageProfiles);
+ const profileFields = "username profilePicture digitalCreator creatorBio creatorCategory creatorCover";
