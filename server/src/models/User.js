@@ -27,6 +27,7 @@ const userSchema = new mongoose.Schema(
       maxlength: 254,
     },
     
+digitalCreator: { type: Boolean, default: false },
 profilePicture: {
   type: String,
   default: "",
