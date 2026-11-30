@@ -3,6 +3,12 @@ import { SocialPage, SocialPost } from "../models/SocialDirectory.js";
 
 const { Schema, Types, isObjectIdOrHexString } = mongoose;
 const reactions = ["👍", "❤️", "😂", "😮", "🥰", "😢", "😡"];
+const reactionTotals = Object.fromEntries(reactions.map((emoji, index) => [
+  `reaction${index}`, { $sum: { $cond: [
+    { $and: [{ $eq: ["$kind", "like"] }, { $eq: [{ $ifNull: ["$reaction", "👍"] }, emoji] }] },
+    1, 0,
+  ] } },
+]));
 const Interaction = mongoose.model("SocialPostInteraction", new Schema({
   _id: { type: String, required: true },
   post: { type: Schema.Types.ObjectId, required: true },
@@ -43,6 +49,7 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
       { $match: { post: { $in: posts }, author: { $nin: blocked } } },
       { $group: {
         _id: "$post",
+        ...reactionTotals,
         likes: { $sum: { $cond: [{ $eq: ["$kind", "like"] }, 1, 0] } },
         comments: { $sum: { $cond: [{ $eq: ["$kind", "comment"] }, 1, 0] } },
         reaction: { $max: { $cond: [
@@ -52,7 +59,15 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
         ] } },
       } },
     ]);
-    return Object.fromEntries(rows.map(({ _id, reaction, ...counts }) => [String(_id), { ...counts, reaction, liked: reaction != null }]));
+    return Object.fromEntries(rows.map((row) => [String(row._id), {
+      likes: row.likes,
+      comments: row.comments,
+      reaction: row.reaction,
+      liked: row.reaction != null,
+      reactionCounts: Object.fromEntries(reactions
+        .map((emoji, index) => [emoji, row[`reaction${index}`]])
+        .filter(([, count]) => count > 0)),
+    }]));
   }
 
   router.get("/pages/:pageId/feed", route(async (req, res) => {
@@ -109,7 +124,7 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
       await Interaction.deleteOne({ _id });
     }
     const counts = await summary([post], viewer, blocked);
-    res.json(counts[String(post)] ?? { likes: 0, comments: 0, liked: false, reaction: null });
+    res.json(counts[String(post)] ?? { likes: 0, comments: 0, liked: false, reaction: null, reactionCounts: {} });
   }));
 
   router.get("/posts/:postId/comments", postRoute(async (req, res, { post, viewer, blocked }) => {
