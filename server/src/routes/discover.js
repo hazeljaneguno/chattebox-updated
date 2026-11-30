@@ -17,21 +17,29 @@ const formats = new Map([
   ["image/webp", { extension: ".webp", kind: "image", valid: (b) => b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP" }],
   ["video/mp4", { extension: ".mp4", kind: "video", valid: (b) => b.length >= 12 && b.toString("ascii", 4, 8) === "ftyp" }],
 ]);
+const mediaLimits = { fileSize: 10 * 1024 * 1024, fields: 2, fieldSize: 8192 };
 const postUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 2, fieldSize: 8192 },
+  limits: { ...mediaLimits, files: 10 },
+}).array("file", 10);
+const coverUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { ...mediaLimits, files: 1 },
 }).single("file");
 
-function receivePostMedia(req, res, next) {
+function receiveMedia(upload, req, res, next) {
   if (!req.is("multipart/form-data")) return next();
-  postUpload(req, res, (error) => {
+  upload(req, res, (error) => {
     if (!error) return next();
     const oversized = error.code === "LIMIT_FILE_SIZE";
     res.status(oversized ? 413 : 400).json({
-      message: oversized ? "Choose a file 10 MB or smaller." : "Unable to read the post attachment.",
+      message: oversized ? "Choose a file 10 MB or smaller." : error.code === "LIMIT_FILE_COUNT" ? "Choose up to 10 photos." : "Unable to read the post attachment.",
     });
   });
 }
+
+const receivePostMedia = (req, res, next) => receiveMedia(postUpload, req, res, next);
+const receiveCover = (req, res, next) => receiveMedia(coverUpload, req, res, next);
 
 const router = Router();
 router.use(requireAuth);
@@ -93,7 +101,7 @@ router.get("/", async (req, res, next) => {
           members: info?.count || 0, joined: Boolean(info?.mine), owned: sameId(p.owner, viewer) };
       }),
       posts: posts.filter((p) => p.author).map((p) => ({
-        id: String(p._id), author: profile(p.author), text: p.text, date: p.createdAt, media: p.media ?? null,
+        id: String(p._id), author: profile(p.author), text: p.text, date: p.createdAt, media: p.media ?? null, mediaItems: p.mediaItems ?? [],
         taggedPeople: (p.taggedPeople ?? [])
           .filter((person) => !blocked.some((id) => sameId(id, person._id)))
           .map((person) => ({ id: String(person._id), name: person.username })),
@@ -126,7 +134,7 @@ router.patch("/profile", async (req, res, next) => {
   }
 });
 
-router.post("/profile/cover", receivePostMedia, async (req, res, next) => {
+router.post("/profile/cover", receiveCover, async (req, res, next) => {
   try {
     const file = req.file;
     const format = formats.get(file?.mimetype);
@@ -187,11 +195,11 @@ async function requirePostPageOwner(req, res, next) {
 }
 
 async function publishPost(req, res, next) {
-  let uploadedFilename;
+  const uploadedFilenames = [];
   try {
     const text = clean(req.body?.text, 1200);
-    const file = req.file;
-    if (!text && !file) return res.status(400).json({ message: "Add text, a photo, or a video." });
+    const files = req.files ?? [];
+    if (!text && !files.length) return res.status(400).json({ message: "Add text, a photo, or a video." });
 
     let details = req.body?.details ?? {};
     if (typeof details === "string") {
@@ -218,28 +226,36 @@ async function publishPost(req, res, next) {
       }
     }
 
-    let media;
-    if (file) {
-      const format = formats.get(file.mimetype);
-      if (!format?.valid(file.buffer)) {
-        return res.status(415).json({ message: "Choose a JPEG, PNG, WebP, or MP4 file." });
-      }
-      uploadedFilename = randomUUID() + format.extension;
-      await saveAttachment(uploadedFilename, file);
-      media = { url: `/uploads/${uploadedFilename}`, kind: format.kind };
+    if (files.reduce((size, file) => size + file.size, 0) > 30 * 1024 * 1024) {
+      return res.status(413).json({ message: "Choose attachments totaling 30 MB or less." });
+    }
+    const fileFormats = files.map(file => formats.get(file.mimetype));
+    if (files.some((file, index) => !fileFormats[index]?.valid(file.buffer))) {
+      return res.status(415).json({ message: "Choose JPEG, PNG, or WebP photos, or one MP4 video." });
+    }
+    if (files.length > 1 && fileFormats.some(format => format.kind !== "image")) {
+      return res.status(400).json({ message: "Choose photos or one video per post." });
+    }
+    const mediaItems = [];
+    for (const [index, file] of files.entries()) {
+      const format = fileFormats[index];
+      const filename = randomUUID() + format.extension;
+      uploadedFilenames.push(filename);
+      await saveAttachment(filename, file);
+      mediaItems.push({ url: `/uploads/${filename}`, kind: format.kind });
     }
 
     await SocialPost.create({
-      author: req.user._id, text, media, page: req.postPageId, taggedPeople,
+      author: req.user._id, text, media: mediaItems[0], mediaItems, page: req.postPageId, taggedPeople,
       location: clean(details.location, 100), activity: clean(details.activity, 80),
     });
     return res.status(201).json({ ok: true });
   } catch (error) {
-    if (uploadedFilename) {
+    for (const uploadedFilename of uploadedFilenames) {
       try {
         const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "chatAttachments" });
         const [stored] = await bucket.find({ filename: uploadedFilename }).limit(1).toArray();
-        if (stored && !await SocialPost.exists({ "media.url": `/uploads/${uploadedFilename}` })) {
+        if (stored && !await SocialPost.exists({ "mediaItems.url": `/uploads/${uploadedFilename}` })) {
           await bucket.delete(stored._id);
         }
       } catch (cleanupError) {

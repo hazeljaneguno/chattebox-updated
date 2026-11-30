@@ -49,11 +49,11 @@ router.get("/:pageId", handle(async (req, res) => {
   if (!before) return res.sendStatus(400);
   const page = req.socialPage;
   const posts = await SocialPost.find({ page: page._id, ...before }).setOptions({ strictQuery: false })
-    .select("text media createdAt").sort({ _id: -1 }).limit(21).lean();
+    .select("text media mediaItems createdAt").sort({ _id: -1 }).limit(21).lean();
   res.json({
     name: page.name, description: page.description || "",
     posts: posts.slice(0, 20).map(post => ({
-      id: String(post._id), text: post.text || "", media: post.media ?? null, date: post.createdAt,
+      id: String(post._id), text: post.text || "", media: post.media ?? null, mediaItems: post.mediaItems ?? [], date: post.createdAt,
     })),
     next: posts.length > 20 ? String(posts[19]._id) : "",
   });

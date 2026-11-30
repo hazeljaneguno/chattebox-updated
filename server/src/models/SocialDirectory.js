@@ -17,6 +17,11 @@ export const SocialLink = mongoose.model("SocialLink", new Schema({
   kind: { type: String, enum: ["follow", "join"], required: true },
 }, { timestamps: true }).index({ kind: 1, target: 1, createdAt: -1 }));
 
+const postMediaSchema = new Schema({
+  url: { type: String, required: true },
+  kind: { type: String, enum: ["image", "video"], required: true },
+}, { _id: false });
+
 export const SocialPost = mongoose.model("SocialPost", new Schema({
   author: user,
   page: { type: Schema.Types.ObjectId, ref: "SocialPage" },
@@ -25,12 +30,10 @@ export const SocialPost = mongoose.model("SocialPost", new Schema({
   location: { type: String, default: "", maxlength: 100 },
   activity: { type: String, default: "", maxlength: 80 },
   media: {
-    type: new Schema({
-      url: { type: String, required: true },
-      kind: { type: String, enum: ["image", "video"], required: true },
-    }, { _id: false }),
+    type: postMediaSchema,
     default: undefined,
   },
+  mediaItems: { type: [postMediaSchema], default: undefined },
 }, { timestamps: true }));
 
 export const SocialInvite = mongoose.model("SocialInvite", new Schema({

@@ -96,7 +96,7 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
         author: profile(post.author),
         text: post.text,
         date: post.createdAt,
-        media: post.media ?? null,
+        media: post.media ?? null, mediaItems: post.mediaItems ?? [],
       })),
     });
   }));
