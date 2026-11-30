@@ -1,0 +1,132 @@
+.discover-post-media {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.discover-post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 10px;
+}
+
+.discover-post-actions button[aria-pressed="true"] {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.discover-post .discover-comments {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.discover-comments small {
+  display: block;
+}
+
+.discover-comments p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.discover-post .discover-post-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+
+.discover-post .discover-post-actions > button[aria-pressed="true"] {
+  color: #425bd6;
+  background: color-mix(in srgb, #8294ff 21%, transparent);
+  border-color: currentColor;
+  text-decoration: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .discover-post .discover-post-actions > button[aria-pressed="true"] {
+    color: #b0bcff;
+  }
+}
+
+.discover-action-count {
+  font-variant-numeric: tabular-nums;
+  opacity: .8;
+}
+
+.discover-comment-thread {
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  padding-top: 12px;
+}
+
+.discover-post .discover-comment {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.discover-comment > :first-child {
+  width: 32px;
+  height: 32px;
+}
+
+.discover-comment-bubble {
+  padding: 8px 12px;
+  border-radius: 4px 14px 14px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.discover-comment-bubble strong {
+  font-size: .85rem;
+}
+
+.discover-post .discover-comment-bubble p {
+  margin: 3px 0 0;
+}
+
+.discover-comment-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 3px 0 0 9px;
+  font-size: .75rem;
+}
+
+.discover-comment-meta time,
+.discover-comment-empty {
+  opacity: .75;
+}
+
+.discover-post .discover-comment-meta button {
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+
+.discover-post .discover-comment-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.discover-comment-composer textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+}
+
+.discover-post .discover-comment-composer button {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+}

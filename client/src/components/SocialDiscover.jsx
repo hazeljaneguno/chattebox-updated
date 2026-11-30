@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Camera, Search, UsersRound } from "lucide-react";
-import { api, API_URL } from "../api.js";
+import { api } from "../api.js";
 import Avatar from "./Avatar.jsx";
 import ChatScreen from "./ChatScreen.jsx";
+import SocialPostFeed from "./SocialPostFeed.jsx";
+import SocialPageFeed from "./SocialPageFeed.jsx";
 import { formatChatDate } from "../utils/chatHelpers.js";
 import "./SocialDiscover.css";
 
@@ -17,24 +19,7 @@ export default function SocialDiscover({ socket, onMessage, notifications = fals
 
   const [post, setPost] = useState("");
   const [postPhoto, setPostPhoto] = useState(null);
-
-function submitPost(event) {
-  event.preventDefault();
-  if (busy || (!post.trim() && !postPhoto)) return;
-
-  let body = { text: post };
-
-  if (postPhoto) {
-    body = new FormData();
-    body.append("text", post);
-    body.append("file", postPhoto);
-  }
-
-  void act("posts", "POST", body, () => {
-    setPost("");
-    setPostPhoto(null);
-  });
-}
+  const [openPage, setOpenPage] = useState(null);
   const [pageName, setPageName] = useState("");
   const [pageDescription, setPageDescription] = useState("");
   const term = query.trim();
@@ -83,6 +68,24 @@ function submitPost(event) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function submitPost(event) {
+    event.preventDefault();
+    if (busy || (!post.trim() && !postPhoto)) return;
+
+    let body = { text: post };
+
+    if (postPhoto) {
+      body = new FormData();
+      body.append("text", post);
+      body.append("file", postPhoto);
+    }
+
+    void act("posts", "POST", body, () => {
+      setPost("");
+      setPostPhoto(null);
+    });
   }
 
   function follow(person) {
@@ -172,63 +175,48 @@ function submitPost(event) {
             </button>
           </div>
           <form onSubmit={submitPost}>
-  <textarea
-    aria-label="Write a post"
-    placeholder="Share an update"
-    value={post}
-    maxLength={1200}
-    disabled={busy}
-    onChange={(event) => setPost(event.target.value)}
-  />
-  <label>
-    Add photo
-    <input
-      type="file"
-      accept="image/jpeg,image/png,image/webp"
-      disabled={busy}
-      onChange={(event) => {
-        const file = event.currentTarget.files?.[0];
-        event.currentTarget.value = "";
-        if (!file) return;
+            <textarea
+              aria-label="Write a post"
+              placeholder="Share an update"
+              value={post}
+              maxLength={1200}
+              disabled={busy}
+              onChange={(event) => setPost(event.target.value)}
+            />
+            <label>
+              Add photo
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={busy}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (!file) return;
 
-        if (file.size > 10 * 1024 * 1024) {
-          setError("Choose a photo 10 MB or smaller.");
-          return;
-        }
+                  if (file.size > 10 * 1024 * 1024) {
+                    setError("Choose a photo 10 MB or smaller.");
+                    return;
+                  }
 
-        setError("");
-        setPostPhoto(file);
-      }}
-    />
-  </label>
-  {postPhoto && (
-    <div>
-      <span>{postPhoto.name}</span>
-      <button type="button" disabled={busy} onClick={() => setPostPhoto(null)}>
-        Remove photo
-      </button>
-    </div>
-  )}
-  <button type="submit" disabled={busy || (!post.trim() && !postPhoto)}>
-    {busy ? "Posting…" : "Post"}
-  </button>
-</form>          {data.posts.map((item) => (
-            <article className="discover-post" key={item.id}>
-              <div className="discover-account">
-                <Avatar name={item.author.username} photo={item.author.profilePicture} />
-                <span><strong>{item.author.username}</strong><small>{formatChatDate(item.date)}</small></span>
+                  setError("");
+                  setPostPhoto(file);
+                }}
+              />
+            </label>
+            {postPhoto && (
+              <div>
+                <span>{postPhoto.name}</span>
+                <button type="button" disabled={busy} onClick={() => setPostPhoto(null)}>
+                  Remove photo
+                </button>
               </div>
-              {item.text && <p>{item.text}</p>}
-{item.media?.kind === "image" && item.media.url && (
-  <img
-    src={new URL(item.media.url, API_URL).href}
-    alt={`Photo posted by ${item.author.username}`}
-    loading="lazy"
-    style={{ display: "block", maxWidth: "100%", height: "auto" }}
-  />
-)}
-            </article>
-          ))}
+            )}
+            <button type="submit" disabled={busy || (!post.trim() && !postPhoto)}>
+              {busy ? "Posting…" : "Post"}
+            </button>
+          </form>
+          <SocialPostFeed posts={data.posts} />
         </section>}
         {(tab === "People" || (tab === "Home" && term)) && <section>
           <h2>People</h2>
@@ -254,7 +242,7 @@ function submitPost(event) {
             <li className="discover-row" key={page.id}>
               <UsersRound size={22} aria-hidden="true" />
               <span className="discover-page-copy">
-                <strong>{page.name}</strong><small>{page.members} members{page.owned ? " · Your page" : ""}</small>
+                <button type="button" onClick={() => setOpenPage(page)}>{page.name}</button><small>{page.members} members{page.owned ? " · Your page" : ""}</small>
                 {page.description && <small>{page.description}</small>}
               </span>
               {!page.owned && <button type="button" disabled={busy}
@@ -265,6 +253,7 @@ function submitPost(event) {
           ))}</ul>
         </section>}
       </>}
+      {openPage && <SocialPageFeed key={openPage.id} page={openPage} onBack={() => setOpenPage(null)} />}
       {profile}
     </section>
   );
