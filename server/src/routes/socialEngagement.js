@@ -28,7 +28,7 @@ const Interaction = mongoose.model("SocialPostInteraction", new Schema({
   post: { type: Schema.Types.ObjectId, required: true },
   author: { type: Schema.Types.ObjectId, ref: "User", required: true },
   photoIndex: Number,
-  kind: { type: String, enum: ["like", "comment"], required: true },
+  kind: { type: String, enum: ["like", "comment", "share", "save"], required: true },
   text: { type: String, maxlength: 500 },
   reaction: { type: String, enum: reactions },
   replyTo: String,
@@ -76,6 +76,11 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
         ...reactionTotals,
         likes: { $sum: { $cond: [{ $eq: ["$kind", "like"] }, 1, 0] } },
         comments: { $sum: { $cond: [{ $eq: ["$kind", "comment"] }, 1, 0] } },
+        shares: { $sum: { $cond: [{ $eq: ["$kind", "share"] }, 1, 0] } },
+        saved: { $max: { $cond: [
+          { $and: [{ $eq: ["$kind", "save"] }, { $eq: ["$author", viewerId] }] },
+          1, 0,
+        ] } },
         reaction: { $max: { $cond: [
           { $and: [{ $eq: ["$kind", "like"] }, { $eq: ["$author", viewerId] }] },
           { $ifNull: ["$reaction", "👍"] },
@@ -86,6 +91,8 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
     return Object.fromEntries(rows.map((row) => [targetKey(row._id.post, row._id.photoIndex), {
       likes: row.likes,
       comments: row.comments,
+      shares: row.shares,
+      saved: row.saved === 1,
       reaction: row.reaction,
       liked: row.reaction != null,
       reactionCounts: Object.fromEntries(reactions
@@ -160,6 +167,43 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
     }
     const counts = await summary([{ post, photoIndex }], viewer, blocked);
     res.json(counts[key] ?? { likes: 0, comments: 0, liked: false, reaction: null, reactionCounts: {} });
+  }));
+
+  router.post("/posts/:postId/share", postRoute(async (req, res, { post, photoIndex, viewer, blocked }) => {
+    const { eventId } = req.body ?? {};
+    if (typeof eventId !== "string" || !/^[a-f0-9-]{36}$/.test(eventId)) {
+      return res.status(400).json({ message: "Invalid share event." });
+    }
+    const key = targetKey(post, photoIndex);
+    try {
+      await Interaction.create({
+        _id: `share:${key}:${viewer}:${eventId}`, post, photoIndex, author: viewer, kind: "share",
+      });
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+    }
+    const counts = await summary([{ post, photoIndex }], viewer, blocked);
+    res.json(counts[key]);
+  }));
+
+  router.put("/posts/:postId/save", postRoute(async (req, res, { post, photoIndex, viewer, blocked }) => {
+    const { saved } = req.body ?? {};
+    if (typeof saved !== "boolean") return res.status(400).json({ message: "Choose a bookmark state." });
+    const key = targetKey(post, photoIndex);
+    const _id = `save:${key}:${viewer}`;
+    if (saved) {
+      try {
+        await Interaction.updateOne({ _id }, {
+          $setOnInsert: { post, photoIndex, author: viewer, kind: "save" },
+        }, { upsert: true });
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+      }
+    } else {
+      await Interaction.deleteOne({ _id });
+    }
+    const counts = await summary([{ post, photoIndex }], viewer, blocked);
+    res.json(counts[key] ?? { likes: 0, comments: 0, shares: 0, liked: false, saved: false, reactionCounts: {} });
   }));
 
   const commentReactions = "/posts/:postId/comments/:commentId/reactions";
