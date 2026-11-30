@@ -9,6 +9,7 @@ import Conversation from "../models/Conversation.js";
 import { SocialInvite, SocialLink, SocialPage, SocialPost } from "../models/SocialDirectory.js";
 import pageProfiles from "./pageProfiles.js";
 import pageOrders from "./pageOrders.js";
+import { registerSocialEngagement } from "./socialEngagement.js";
 
 const formats = new Map([
   ["image/jpeg", { extension: ".jpg", kind: "image", valid: (b) => b.subarray(0, 3).equals(Buffer.from([255, 216, 255])) }],
@@ -248,6 +249,8 @@ async function publishPost(req, res, next) {
     next(error);
   }
 }
+
+registerSocialEngagement(router, { blockedIds, profile, profileFields, sameId });
 
 router.post("/posts", receivePostMedia, publishPost);
 router.post("/pages/:pageId/posts", requirePostPageOwner, receivePostMedia, publishPost);
