@@ -74,8 +74,7 @@ router.post("/:userId/:action", async (req, res, next) => {
     }
 
     if (action === "request") {
-      const shared = await Group.exists({ members: { $all: [current, other] } });
-      if (!shared || !await User.exists({ _id: other })) {
+      if (!await User.exists({ _id: other })) {
         return res.status(403).json({ message: "This person is unavailable." });
       }
       try {

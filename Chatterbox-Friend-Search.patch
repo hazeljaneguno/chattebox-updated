@@ -1,0 +1,14 @@
+diff --git a/server/src/routes/social.js b/server/src/routes/social.js
+index aca0e21..fe8509a 100644
+--- a/server/src/routes/social.js
++++ b/server/src/routes/social.js
+@@ -74,8 +74,7 @@ router.post("/:userId/:action", async (req, res, next) => {
+     }
+ 
+     if (action === "request") {
+-      const shared = await Group.exists({ members: { $all: [current, other] } });
+-      if (!shared || !await User.exists({ _id: other })) {
++      if (!await User.exists({ _id: other })) {
+         return res.status(403).json({ message: "This person is unavailable." });
+       }
+       try {
