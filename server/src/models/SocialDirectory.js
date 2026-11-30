@@ -7,6 +7,7 @@ export const SocialPage = mongoose.model("SocialPage", new Schema({
   owner: user,
   name: { type: String, required: true, maxlength: 80 },
   description: { type: String, default: "", maxlength: 240 },
+  acceptsOrders: { type: Boolean, default: false },
 }, { timestamps: true }));
 
 export const SocialLink = mongoose.model("SocialLink", new Schema({
