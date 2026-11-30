@@ -1,3 +1,4 @@
+import "./components/SocialWebScreen.css";
 import SocialDiscover from "./components/SocialDiscover.jsx";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
@@ -189,7 +190,6 @@ const [messageJump, setMessageJump] = useState(null);
   const [socket, setSocket] = useState(null);
 
   const [socialDestination, setSocialDestination] = useState(null);
-  const socialWebDialog = useRef(null);
   const [socialWebOpen, setSocialWebOpen] = useState(false);
   const [chatFilter, setChatFilter] = useState("all");
   const [missedCalls, setMissedCalls] = useState([]);
@@ -3156,7 +3156,25 @@ const typingMessage =
   // =========================
 
   return (
-    <main className={`app-shell${showSettings ? " settings-open" : ""}`}>
+    <main className={`app-shell${showSettings ? " settings-open" : ""}${socialWebOpen ? " social-web-open" : ""}`}>
+      {socialWebOpen && (
+        <section className="social-web-screen" aria-labelledby="social-screen-heading">
+          <header className="social-web-header">
+            <div className="social-web-header-content">
+              <button type="button" onClick={() => setSocialWebOpen(false)}>← Chats</button>
+              <h1 id="social-screen-heading">Chatterbox Social</h1>
+              <a href="chatterbox-social://open">Open Android app</a>
+            </div>
+          </header>
+          <div className="social-web-content">
+            <SocialDiscover socket={socket} onMessage={(person) => {
+            setSocialWebOpen(false);
+            selectChat({ ...person, id: person.id, name: person.username || person.name });
+            }} />
+          </div>
+        </section>
+      )}
+      <div className="social-web-chat-view" hidden={socialWebOpen}>
 
       {/* CHAT SIDEBAR */}
       <div className={`chat-sidebar-panel${mobileChatOpen ? " sidebar-hidden-mobile" : ""}`}>
@@ -3172,7 +3190,6 @@ const typingMessage =
           setChatFilter={setChatFilter}
           onOpenSocial={async () => {
             if (Capacitor.getPlatform() !== "android") {
-              socialWebDialog.current?.showModal();
               setSocialWebOpen(true);
               return;
             }
@@ -3604,6 +3621,8 @@ onAction={async (action, payload) => {
         handleCreateGroup={handleCreateGroup}
       />
 
+      </div>
+
 {/* ==========================================
     PRIVATE CALL
 ========================================== */}
@@ -3700,24 +3719,7 @@ onAction={async (action, payload) => {
         }
       />
 
-      <dialog
-        ref={socialWebDialog}
-        aria-labelledby="social-dialog-heading"
-        style={{ width: "min(100% - 24px, 720px)", maxHeight: "90dvh", padding: 16, borderRadius: 18 }}
-        onClose={() => setSocialWebOpen(false)}
-      >
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <h2 id="social-dialog-heading">Chatterbox Social</h2>
-          <a href="chatterbox-social://open">Open Android app</a>
-          <button type="button" onClick={() => socialWebDialog.current?.close()}>Close</button>
-        </div>
-        {socialWebOpen && (
-          <SocialDiscover socket={socket} onMessage={(person) => {
-            socialWebDialog.current?.close();
-            selectChat({ ...person, id: person.id, name: person.username || person.name });
-          }} />
-        )}
-      </dialog>
+      
     </main>
   );
 }
