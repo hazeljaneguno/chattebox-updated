@@ -33,6 +33,7 @@ function receivePostMedia(req, res, next) {
 
 const router = Router();
 router.use(requireAuth);
+router.use("/page-profiles", pageProfiles);
 const profileFields = "username profilePicture digitalCreator creatorBio creatorCategory creatorCover";
 const sameId = (a, b) => String(a) === String(b);
 const clean = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
