@@ -1,14 +1,19 @@
-import { useId, useState } from "react";
-import { MessageCircle, Send, ThumbsUp } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { MessageCircle, Send, Smile, ThumbsUp } from "lucide-react";
 import { API_URL, api } from "../api.js";
 import { formatChatDate } from "../utils/chatHelpers.js";
 import Avatar from "./Avatar.jsx";
 import "./SocialPostCard.css";
 
+const commentEmojis = ["👍", "❤️", "😂", "😊", "😮", "😢", "😡"];
+
 export default function SocialPostCard({ post, counts, onChanged, onLikeSaved }) {
   const commentsId = useId();
   const [thread, setThread] = useState(null);
   const [draft, setDraft] = useState("");
+  const [replyTarget, setReplyTarget] = useState(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const composer = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const path = `posts/${encodeURIComponent(post.id)}`;
@@ -35,6 +40,20 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved })
       next: data.next,
       comments: before ? [...previous.comments, ...data.comments] : data.comments,
     }));
+  }
+
+  function insertEmoji(emoji) {
+    const field = composer.current;
+    const start = field?.selectionStart ?? draft.length;
+    const end = field?.selectionEnd ?? start;
+    const next = draft.slice(0, start) + emoji + draft.slice(end);
+    if (next.length > 500) return;
+    setDraft(next);
+    setEmojiOpen(false);
+    requestAnimationFrame(() => {
+      field?.focus();
+      field?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
   }
 
   return (
@@ -65,7 +84,14 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved })
           {counts && <span className="discover-action-count">{counts.likes}</span>}
         </button>
         <button type="button" aria-expanded={Boolean(thread)} aria-controls={commentsId} disabled={busy}
-          onClick={() => thread ? setThread(null) : run(() => loadComments())}>
+          onClick={() => {
+            if (thread) {
+              setThread(null);
+              setEmojiOpen(false);
+            } else {
+              void run(() => loadComments());
+            }
+          }}>
           <MessageCircle size={16} aria-hidden="true" />
           Comments
           {counts && <span className="discover-action-count">{counts.comments}</span>}
@@ -82,10 +108,20 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved })
                 <div className="discover-comment-content">
                   <div className="discover-comment-bubble">
                     <strong>{comment.author.username}</strong>
+                    {comment.replyTo && (
+                      <blockquote className="discover-comment-quote">
+                        <strong>{comment.replyTo.name ? `Reply to ${comment.replyTo.name}` : "Original comment unavailable"}</strong>
+                        {comment.replyTo.text && <p>{comment.replyTo.text}</p>}
+                      </blockquote>
+                    )}
                     <p>{comment.text}</p>
                   </div>
                   <div className="discover-comment-meta">
                     <time dateTime={comment.date}>{formatChatDate(comment.date)}</time>
+                    <button type="button" disabled={busy} onClick={() => {
+                      setReplyTarget(comment);
+                      composer.current?.focus();
+                    }}>Reply</button>
                     {comment.mine && <button type="button" disabled={busy} onClick={() => run(async () => {
                       await api.updateSocialDiscovery(`${path}/comments/${encodeURIComponent(comment.id)}`, "DELETE");
                       await Promise.all([loadComments(), onChanged()]);
@@ -97,18 +133,41 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved })
           </ul>
           {thread.next && <button type="button" disabled={busy}
             onClick={() => run(() => loadComments(thread.next))}>Load older comments</button>}
-          <form className="discover-comment-composer" onSubmit={(event) => {
+          {replyTarget && (
+            <div className="discover-reply-target">
+              <span>Replying to <strong>{replyTarget.author.username}</strong></span>
+              <button type="button" disabled={busy} onClick={() => setReplyTarget(null)}>Cancel reply</button>
+            </div>
+          )}
+          {emojiOpen && (
+            <div className="discover-comment-emojis" role="group" aria-label="Choose an emoji">
+              {commentEmojis.map((emoji) => (
+                <button key={emoji} type="button" disabled={busy} onClick={() => insertEmoji(emoji)}>{emoji}</button>
+              ))}
+            </div>
+          )}
+          <form className="discover-comment-composer discover-comment-composer-with-emoji" onSubmit={(event) => {
             event.preventDefault();
             if (!draft.trim()) return;
             void run(async () => {
-              await api.updateSocialDiscovery(`${path}/comments`, "POST", { text: draft.trim() });
+              const endpoint = replyTarget
+                ? `${path}/comments/${encodeURIComponent(replyTarget.id)}/replies`
+                : `${path}/comments`;
+              await api.updateSocialDiscovery(endpoint, "POST", { text: draft.trim() });
               setDraft("");
+              setReplyTarget(null);
+              setEmojiOpen(false);
               await Promise.all([loadComments(), onChanged()]);
             });
           }}>
-            <textarea aria-label="Write a comment" placeholder="Write a comment…" maxLength={500} rows={2}
+            <button type="button" aria-label="Choose an emoji" aria-expanded={emojiOpen}
+              disabled={busy} onClick={() => setEmojiOpen(!emojiOpen)}>
+              <Smile size={17} aria-hidden="true" />
+            </button>
+            <textarea ref={composer} aria-label={replyTarget ? "Write a reply" : "Write a comment"}
+              placeholder={replyTarget ? "Write a reply…" : "Write a comment…"} maxLength={500} rows={2}
               value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy} />
-            <button type="submit" aria-label="Send comment" disabled={busy || !draft.trim()}>
+            <button type="submit" aria-label={replyTarget ? "Send reply" : "Send comment"} disabled={busy || !draft.trim()}>
               <Send size={17} aria-hidden="true" />
             </button>
           </form>

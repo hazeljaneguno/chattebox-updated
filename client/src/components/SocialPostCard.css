@@ -1,3 +1,13 @@
+article.discover-post {
+  margin-block: 12px;
+  padding: 14px 0;
+  border: 0;
+  border-block: 1px solid var(--discover-border, #353b49);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .discover-post-media {
   display: block;
   max-width: 100%;
@@ -129,4 +139,34 @@
   place-items: center;
   min-width: 40px;
   min-height: 40px;
+}
+
+.discover-post .discover-comment-composer-with-emoji {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.discover-comment-quote {
+  margin: 6px 0;
+  padding: 5px 8px;
+  border-inline-start: 2px solid var(--discover-accent, #8294ff);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+
+.discover-comment-quote strong {
+  display: block;
+}
+
+.discover-reply-target,
+.discover-comment-emojis {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.discover-reply-target {
+  justify-content: space-between;
+  font-size: .875rem;
 }
