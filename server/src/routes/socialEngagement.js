@@ -2,6 +2,20 @@ import mongoose from "mongoose";
 import { SocialPage, SocialPost } from "../models/SocialDirectory.js";
 
 const { Schema, Types, isObjectIdOrHexString } = mongoose;
+function engagementTarget(value) {
+  const match = /^([a-f0-9]{24})(?:~([0-9]))?$/i.exec(value);
+  return match ? { id: match[1], photoIndex: match[2] === undefined ? null : Number(match[2]) } : null;
+}
+
+function targetKey(post, photoIndex) {
+  return photoIndex === null ? String(post) : `${post}~${photoIndex}`;
+}
+
+function validTarget(post, photoIndex) {
+  return post && (photoIndex === null ||
+    (post.mediaItems?.length > 1 && post.mediaItems[photoIndex]?.kind === "image"));
+}
+
 const reactions = ["👍", "❤️", "😂", "😮", "🥰", "😢", "😡"];
 const reactionTotals = Object.fromEntries(reactions.map((emoji, index) => [
   `reaction${index}`, { $sum: { $cond: [
@@ -13,11 +27,12 @@ const Interaction = mongoose.model("SocialPostInteraction", new Schema({
   _id: { type: String, required: true },
   post: { type: Schema.Types.ObjectId, required: true },
   author: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  photoIndex: Number,
   kind: { type: String, enum: ["like", "comment"], required: true },
   text: { type: String, maxlength: 500 },
   reaction: { type: String, enum: reactions },
   replyTo: String,
-}, { timestamps: true }).index({ post: 1, kind: 1, createdAt: -1, _id: -1 }));
+}, { timestamps: true }).index({ post: 1, photoIndex: 1, kind: 1, createdAt: -1, _id: -1 }));
 
 const CommentReaction = mongoose.model("SocialCommentReaction", new Schema({
   _id: String,
@@ -36,27 +51,28 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
       _id: { $in: ids },
       author: { $nin: blocked },
       page: { $nin: hidden },
-    }).distinct("_id");
+    }).select("mediaItems.kind").lean();
   }
 
   function postRoute(handler) {
     return route(async (req, res) => {
-      const { postId } = req.params;
-      if (!isObjectIdOrHexString(postId)) return unavailable(res);
+      const target = engagementTarget(req.params.postId);
+      if (!target) return unavailable(res);
       const viewer = req.user._id;
       const blocked = await blockedIds(viewer);
-      const [post] = await visiblePosts([postId], blocked);
-      if (!post) return unavailable(res);
-      return handler(req, res, { post, viewer, blocked });
+      const [entry] = await visiblePosts([target.id], blocked);
+      if (!validTarget(entry, target.photoIndex)) return unavailable(res);
+      return handler(req, res, { post: entry._id, photoIndex: target.photoIndex, viewer, blocked });
     });
   }
 
-  async function summary(posts, viewer, blocked) {
+  async function summary(targets, viewer, blocked) {
+    if (!targets.length) return {};
     const viewerId = new Types.ObjectId(viewer);
     const rows = await Interaction.aggregate([
-      { $match: { post: { $in: posts }, author: { $nin: blocked } } },
+      { $match: { $or: targets, author: { $nin: blocked } } },
       { $group: {
-        _id: "$post",
+        _id: { post: "$post", photoIndex: { $ifNull: ["$photoIndex", null] } },
         ...reactionTotals,
         likes: { $sum: { $cond: [{ $eq: ["$kind", "like"] }, 1, 0] } },
         comments: { $sum: { $cond: [{ $eq: ["$kind", "comment"] }, 1, 0] } },
@@ -67,7 +83,7 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
         ] } },
       } },
     ]);
-    return Object.fromEntries(rows.map((row) => [String(row._id), {
+    return Object.fromEntries(rows.map((row) => [targetKey(row._id.post, row._id.photoIndex), {
       likes: row.likes,
       comments: row.comments,
       reaction: row.reaction,
@@ -103,25 +119,36 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
 
   router.get("/post-engagement", route(async (req, res) => {
     const ids = typeof req.query.ids === "string" ? req.query.ids.split(",") : [];
-    if (ids.length > 30 || ids.some((id) => !isObjectIdOrHexString(id))) {
+    const targets = ids.map(engagementTarget);
+    if (ids.length > 30 || targets.some((target) => !target)) {
       return res.status(400).json({ message: "Invalid post list." });
     }
     const viewer = req.user._id;
     const blocked = await blockedIds(viewer);
-    const posts = await visiblePosts(ids, blocked);
-    res.json(await summary(posts, viewer, blocked));
+    const posts = await visiblePosts(targets.map(({ id }) => id), blocked);
+    const byId = new Map(posts.map((post) => [String(post._id), post]));
+    const allowed = targets.flatMap(({ id, photoIndex }) => {
+      const post = byId.get(id.toLowerCase());
+      return validTarget(post, photoIndex) ? [{ post: post._id, photoIndex }] : [];
+    });
+    const counts = await summary(allowed, viewer, blocked);
+    res.json(Object.fromEntries(ids.flatMap((id) => {
+      const count = counts[id.toLowerCase()];
+      return count ? [[id, count]] : [];
+    })));
   }));
 
-  router.put(["/posts/:postId/like", "/posts/:postId/reaction"], postRoute(async (req, res, { post, viewer, blocked }) => {
+  router.put(["/posts/:postId/like", "/posts/:postId/reaction"], postRoute(async (req, res, { post, photoIndex, viewer, blocked }) => {
     const { liked, reaction = "👍" } = req.body ?? {};
     if (typeof liked !== "boolean" || (liked && !reactions.includes(reaction))) {
       return res.status(400).json({ message: "Choose a valid reaction." });
     }
-    const _id = `like:${post}:${viewer}`;
+    const key = targetKey(post, photoIndex);
+    const _id = `like:${key}:${viewer}`;
     if (liked) {
       try {
         await Interaction.updateOne({ _id }, {
-          $setOnInsert: { post, author: viewer, kind: "like" },
+          $setOnInsert: { post, photoIndex, author: viewer, kind: "like" },
           $set: { reaction },
         }, { upsert: true });
       } catch (error) {
@@ -131,8 +158,8 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
     } else {
       await Interaction.deleteOne({ _id });
     }
-    const counts = await summary([post], viewer, blocked);
-    res.json(counts[String(post)] ?? { likes: 0, comments: 0, liked: false, reaction: null, reactionCounts: {} });
+    const counts = await summary([{ post, photoIndex }], viewer, blocked);
+    res.json(counts[key] ?? { likes: 0, comments: 0, liked: false, reaction: null, reactionCounts: {} });
   }));
 
   const commentReactions = "/posts/:postId/comments/:commentId/reactions";
@@ -140,7 +167,7 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
     return postRoute(async (req, res, access) => {
       const comment = req.params.commentId;
       if (!isObjectIdOrHexString(comment) || !await Interaction.exists({
-        _id: comment, post: access.post, kind: "comment", author: { $nin: access.blocked },
+        _id: comment, post: access.post, photoIndex: access.photoIndex, kind: "comment", author: { $nin: access.blocked },
       })) return res.status(404).json({ message: "Comment unavailable." });
       return handler(req, res, { ...access, comment });
     });
@@ -182,8 +209,8 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
     res.json({ ok: true });
   }));
 
-  router.get("/posts/:postId/comments", postRoute(async (req, res, { post, viewer, blocked }) => {
-    const filter = { post, kind: "comment", author: { $nin: blocked } };
+  router.get("/posts/:postId/comments", postRoute(async (req, res, { post, photoIndex, viewer, blocked }) => {
+    const filter = { post, photoIndex, kind: "comment", author: { $nin: blocked } };
     const { before, parent } = req.query;
     if (parent === "root") filter.replyTo = null;
     else if (parent !== undefined) {
@@ -204,13 +231,13 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
     const page = rows.slice(0, 20);
     const parentIds = [...new Set(page.map((row) => row.replyTo).filter(Boolean))];
     const parents = parentIds.length ? await Interaction.find({
-      post, kind: "comment", author: { $nin: blocked }, _id: { $in: parentIds },
+      post, photoIndex, kind: "comment", author: { $nin: blocked }, _id: { $in: parentIds },
     }).select("author text").populate("author", "username").lean() : [];
     const parentById = new Map(parents.map((parent) => [parent._id, parent]));
     const ids = page.map(row => row._id);
     const [children, votes] = await Promise.all([
       Interaction.aggregate([
-        { $match: { post, kind: "comment", author: { $nin: blocked }, replyTo: { $in: ids } } },
+        { $match: { post, photoIndex, kind: "comment", author: { $nin: blocked }, replyTo: { $in: ids } } },
         { $group: { _id: "$replyTo", count: { $sum: 1 } } },
       ]),
       CommentReaction.aggregate([
@@ -256,26 +283,26 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
   router.post([
     "/posts/:postId/comments",
     "/posts/:postId/comments/:parentId/replies",
-  ], postRoute(async (req, res, { post, viewer, blocked }) => {
+  ], postRoute(async (req, res, { post, photoIndex, viewer, blocked }) => {
     const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
     if (!text || text.length > 500) return res.status(400).json({ message: "Enter a comment up to 500 characters." });
     const { parentId } = req.params;
     if (parentId !== undefined && (!isObjectIdOrHexString(parentId) ||
-      !await Interaction.exists({ _id: parentId, post, kind: "comment", author: { $nin: blocked } }))) {
+      !await Interaction.exists({ _id: parentId, post, photoIndex, kind: "comment", author: { $nin: blocked } }))) {
       return res.status(404).json({ message: "The comment you are replying to is unavailable." });
     }
     await Interaction.create({
-      _id: String(new Types.ObjectId()), post, author: viewer, kind: "comment", text, replyTo: parentId,
+      _id: String(new Types.ObjectId()), post, photoIndex, author: viewer, kind: "comment", text, replyTo: parentId,
     });
     res.status(201).json({ ok: true });
   }));
 
-  router.delete("/posts/:postId/comments/:commentId", postRoute(async (req, res, { post, viewer }) => {
+  router.delete("/posts/:postId/comments/:commentId", postRoute(async (req, res, { post, photoIndex, viewer }) => {
     const comment = await Interaction.findOneAndDelete({
-      _id: req.params.commentId, post, author: viewer, kind: "comment",
+      _id: req.params.commentId, post, photoIndex, author: viewer, kind: "comment",
     });
     if (comment) await Promise.all([
-      Interaction.updateMany({ post, kind: "comment", replyTo: comment._id }, { $unset: { replyTo: 1 } }),
+      Interaction.updateMany({ post, photoIndex, kind: "comment", replyTo: comment._id }, { $unset: { replyTo: 1 } }),
       CommentReaction.deleteMany({ comment: comment._id }),
     ]);
     res.sendStatus(204);
