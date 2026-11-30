@@ -16,6 +16,7 @@ const Interaction = mongoose.model("SocialPostInteraction", new Schema({
   kind: { type: String, enum: ["like", "comment"], required: true },
   text: { type: String, maxlength: 500 },
   reaction: { type: String, enum: reactions },
+  replyTo: String,
 }, { timestamps: true }).index({ post: 1, kind: 1, createdAt: -1, _id: -1 }));
 
 export function registerSocialEngagement(router, { blockedIds, profile, profileFields, sameId }) {
@@ -141,22 +142,46 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
     }
     const rows = await Interaction.find(filter).sort({ createdAt: -1, _id: -1 }).limit(21)
       .populate("author", profileFields).lean();
+    const page = rows.slice(0, 20);
+    const parentIds = [...new Set(page.map((row) => row.replyTo).filter(Boolean))];
+    const parents = parentIds.length ? await Interaction.find({
+      post, kind: "comment", author: { $nin: blocked }, _id: { $in: parentIds },
+    }).select("author text").populate("author", "username").lean() : [];
+    const parentById = new Map(parents.map((parent) => [parent._id, parent]));
     res.json({
       next: rows.length > 20 ? rows[19]._id : null,
-      comments: rows.slice(0, 20).filter((row) => row.author).map((row) => ({
-        id: row._id,
-        author: profile(row.author),
-        text: row.text,
-        date: row.createdAt,
-        mine: sameId(row.author._id, viewer),
-      })),
+      comments: page.filter((row) => row.author).map((row) => {
+        const parent = parentById.get(row.replyTo);
+        return {
+          id: row._id,
+          author: profile(row.author),
+          text: row.text,
+          date: row.createdAt,
+          mine: sameId(row.author._id, viewer),
+          replyTo: row.replyTo ? {
+            id: row.replyTo,
+            name: parent?.author?.username ?? null,
+            text: parent?.author ? parent.text.slice(0, 120) : null,
+          } : null,
+        };
+      }),
     });
   }));
 
-  router.post("/posts/:postId/comments", postRoute(async (req, res, { post, viewer }) => {
+  router.post([
+    "/posts/:postId/comments",
+    "/posts/:postId/comments/:parentId/replies",
+  ], postRoute(async (req, res, { post, viewer, blocked }) => {
     const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
     if (!text || text.length > 500) return res.status(400).json({ message: "Enter a comment up to 500 characters." });
-    await Interaction.create({ _id: String(new Types.ObjectId()), post, author: viewer, kind: "comment", text });
+    const { parentId } = req.params;
+    if (parentId !== undefined && (!isObjectIdOrHexString(parentId) ||
+      !await Interaction.exists({ _id: parentId, post, kind: "comment", author: { $nin: blocked } }))) {
+      return res.status(404).json({ message: "The comment you are replying to is unavailable." });
+    }
+    await Interaction.create({
+      _id: String(new Types.ObjectId()), post, author: viewer, kind: "comment", text, replyTo: parentId,
+    });
     res.status(201).json({ ok: true });
   }));
 

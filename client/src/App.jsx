@@ -3107,12 +3107,16 @@ const displayedBackground = activeChat?.background ?? "default";
 
 if (!user) {
   return (
-    <AuthScreen
-      onAuthenticated={(authenticatedUser) => {
-        setUser(authenticatedUser);
-        setError("");
-      }}
-    />
+<AuthScreen
+  onAuthenticated={(authenticatedUser) => {
+    setUser(authenticatedUser);
+    setError("");
+
+    if (Capacitor.getPlatform() === "web") {
+      setSocialWebOpen(true);
+    }
+  }}
+/>
   );
 }
 const currentUserId =
