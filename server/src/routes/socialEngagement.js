@@ -19,6 +19,13 @@ const Interaction = mongoose.model("SocialPostInteraction", new Schema({
   replyTo: String,
 }, { timestamps: true }).index({ post: 1, kind: 1, createdAt: -1, _id: -1 }));
 
+const CommentReaction = mongoose.model("SocialCommentReaction", new Schema({
+  _id: String,
+  comment: { type: String, required: true },
+  author: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  reaction: { type: String, enum: reactions, required: true },
+}).index({ comment: 1, _id: 1 }));
+
 export function registerSocialEngagement(router, { blockedIds, profile, profileFields, sameId }) {
   const route = (handler) => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
   const unavailable = (res) => res.status(404).json({ message: "Post unavailable." });
@@ -128,9 +135,61 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
     res.json(counts[String(post)] ?? { likes: 0, comments: 0, liked: false, reaction: null, reactionCounts: {} });
   }));
 
+  const commentReactions = "/posts/:postId/comments/:commentId/reactions";
+  function reactionRoute(handler) {
+    return postRoute(async (req, res, access) => {
+      const comment = req.params.commentId;
+      if (!isObjectIdOrHexString(comment) || !await Interaction.exists({
+        _id: comment, post: access.post, kind: "comment", author: { $nin: access.blocked },
+      })) return res.status(404).json({ message: "Comment unavailable." });
+      return handler(req, res, { ...access, comment });
+    });
+  }
+
+  router.get(commentReactions, reactionRoute(async (req, res, { comment, blocked }) => {
+    const { after } = req.query;
+    if (after !== undefined && !isObjectIdOrHexString(after)) {
+      return res.status(400).json({ message: "Invalid reaction cursor." });
+    }
+    const rows = await CommentReaction.find({
+      comment, author: { $nin: blocked }, ...(after ? { _id: { $gt: comment + ":" + after } } : {}),
+    }).sort({ _id: 1 }).limit(41).populate("author", profileFields).lean();
+    res.json({
+      people: rows.slice(0, 40).filter(row => row.author).map(row => ({
+        author: profile(row.author), reaction: row.reaction,
+      })),
+      next: rows.length > 40 ? rows[39]._id.split(":")[1] : null,
+    });
+  }));
+
+  router.put(commentReactions, reactionRoute(async (req, res, { comment, viewer }) => {
+    const { reaction } = req.body ?? {};
+    if (reaction !== null && !reactions.includes(reaction)) {
+      return res.status(400).json({ message: "Choose a valid reaction." });
+    }
+    const _id = comment + ":" + viewer;
+    if (reaction === null) await CommentReaction.deleteOne({ _id });
+    else {
+      try {
+        await CommentReaction.updateOne({ _id }, {
+          $setOnInsert: { comment, author: viewer }, $set: { reaction },
+        }, { upsert: true });
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        await CommentReaction.updateOne({ _id }, { $set: { reaction } });
+      }
+    }
+    res.json({ ok: true });
+  }));
+
   router.get("/posts/:postId/comments", postRoute(async (req, res, { post, viewer, blocked }) => {
     const filter = { post, kind: "comment", author: { $nin: blocked } };
-    const { before } = req.query;
+    const { before, parent } = req.query;
+    if (parent === "root") filter.replyTo = null;
+    else if (parent !== undefined) {
+      if (!isObjectIdOrHexString(parent)) return res.status(400).json({ message: "Invalid parent comment." });
+      filter.replyTo = parent;
+    }
     if (before !== undefined) {
       if (!isObjectIdOrHexString(before)) return res.status(400).json({ message: "Invalid comment cursor." });
       const anchor = await Interaction.findOne({ ...filter, _id: before }).select("createdAt").lean();
@@ -148,16 +207,42 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
       post, kind: "comment", author: { $nin: blocked }, _id: { $in: parentIds },
     }).select("author text").populate("author", "username").lean() : [];
     const parentById = new Map(parents.map((parent) => [parent._id, parent]));
+    const ids = page.map(row => row._id);
+    const [children, votes] = await Promise.all([
+      Interaction.aggregate([
+        { $match: { post, kind: "comment", author: { $nin: blocked }, replyTo: { $in: ids } } },
+        { $group: { _id: "$replyTo", count: { $sum: 1 } } },
+      ]),
+      CommentReaction.aggregate([
+        { $match: { comment: { $in: ids }, author: { $nin: blocked } } },
+        { $group: {
+          _id: { comment: "$comment", emoji: "$reaction" },
+          count: { $sum: 1 },
+          mine: { $max: { $eq: ["$author", new Types.ObjectId(viewer)] } },
+        } },
+      ]),
+    ]);
+    const replyCounts = new Map(children.map(row => [row._id, row.count]));
+    const votesByComment = new Map();
+    for (const vote of votes) {
+      const id = vote._id.comment;
+      if (!votesByComment.has(id)) votesByComment.set(id, []);
+      votesByComment.get(id).push(vote);
+    }
     res.json({
       next: rows.length > 20 ? rows[19]._id : null,
       comments: page.filter((row) => row.author).map((row) => {
         const parent = parentById.get(row.replyTo);
+        const votes = votesByComment.get(row._id) ?? [];
         return {
           id: row._id,
           author: profile(row.author),
           text: row.text,
           date: row.createdAt,
           mine: sameId(row.author._id, viewer),
+          replyCount: replyCounts.get(row._id) ?? 0,
+          myReaction: votes.find(vote => vote.mine)?._id.emoji ?? null,
+          reactionCounts: Object.fromEntries(votes.map(vote => [vote._id.emoji, vote.count])),
           replyTo: row.replyTo ? {
             id: row.replyTo,
             name: parent?.author?.username ?? null,
@@ -186,7 +271,13 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
   }));
 
   router.delete("/posts/:postId/comments/:commentId", postRoute(async (req, res, { post, viewer }) => {
-    await Interaction.deleteOne({ _id: req.params.commentId, post, author: viewer, kind: "comment" });
+    const comment = await Interaction.findOneAndDelete({
+      _id: req.params.commentId, post, author: viewer, kind: "comment",
+    });
+    if (comment) await Promise.all([
+      Interaction.updateMany({ post, kind: "comment", replyTo: comment._id }, { $unset: { replyTo: 1 } }),
+      CommentReaction.deleteMany({ comment: comment._id }),
+    ]);
     res.sendStatus(204);
   }));
 }
