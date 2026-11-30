@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Camera, Search, UsersRound } from "lucide-react";
-import { api } from "../api.js";
+import { api, API_URL } from "../api.js";
 import Avatar from "./Avatar.jsx";
 import ChatScreen from "./ChatScreen.jsx";
 import { formatChatDate } from "../utils/chatHelpers.js";
@@ -14,7 +14,26 @@ export default function SocialDiscover({ socket, onMessage, notifications = fals
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [post, setPost] = useState("");
+
+    const [postPhoto, setPostPhoto] = useState(null);
+
+function submitPost(event) {
+  event.preventDefault();
+  if (busy || (!post.trim() && !postPhoto)) return;
+
+  let body = { text: post };
+
+  if (postPhoto) {
+    body = new FormData();
+    body.append("text", post);
+    body.append("file", postPhoto);
+  }
+
+  void act("posts", "POST", body, () => {
+    setPost("");
+    setPostPhoto(null);
+  });
+}
   const [pageName, setPageName] = useState("");
   const [pageDescription, setPageDescription] = useState("");
   const term = query.trim();
@@ -151,12 +170,48 @@ export default function SocialDiscover({ socket, onMessage, notifications = fals
               {data.me.digitalCreator ? "Switch to personal" : "Become a creator"}
             </button>
           </div>
-          <form onSubmit={(event) => { event.preventDefault(); void act("posts", "POST", { text: post }, () => setPost("")); }}>
-            <textarea aria-label="Write a post" placeholder="Share an update" value={post} maxLength={1200}
-              onChange={(event) => setPost(event.target.value)} />
-            <button type="submit" disabled={busy || !post.trim()}>Post</button>
-          </form>
-          {data.posts.map((item) => (
+          <form onSubmit={submitPost}>
+  <textarea
+    aria-label="Write a post"
+    placeholder="Share an update"
+    value={post}
+    maxLength={1200}
+    disabled={busy}
+    onChange={(event) => setPost(event.target.value)}
+  />
+  <label>
+    Add photo
+    <input
+      type="file"
+      accept="image/jpeg,image/png,image/webp"
+      disabled={busy}
+      onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (!file) return;
+
+        if (file.size > 10 * 1024 * 1024) {
+          setError("Choose a photo 10 MB or smaller.");
+          return;
+        }
+
+        setError("");
+        setPostPhoto(file);
+      }}
+    />
+  </label>
+  {postPhoto && (
+    <div>
+      <span>{postPhoto.name}</span>
+      <button type="button" disabled={busy} onClick={() => setPostPhoto(null)}>
+        Remove photo
+      </button>
+    </div>
+  )}
+  <button type="submit" disabled={busy || (!post.trim() && !postPhoto)}>
+    {busy ? "Posting…" : "Post"}
+  </button>
+</form>          {data.posts.map((item) => (
             <article className="discover-post" key={item.id}>
               <div className="discover-account">
                 <Avatar name={item.author.username} photo={item.author.profilePicture} />

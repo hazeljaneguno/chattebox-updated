@@ -286,8 +286,11 @@ export const api = {
 
   discoverSocial: (query = "") => request(`/api/social/discover?q=${encodeURIComponent(query)}`),
 
-  updateSocialDiscovery: (path, method, payload) =>
-    request(`/api/social/discover/${path}`, { method, body: JSON.stringify(payload) }),
+    updateSocialDiscovery: (path, method, payload) =>
+    request(`/api/social/discover/${path}`, {
+      method,
+      body: payload instanceof FormData ? payload : JSON.stringify(payload),
+    }),
 
   social: () => request("/api/social"),
 
