@@ -2,12 +2,14 @@ import mongoose from "mongoose";
 import { SocialPage, SocialPost } from "../models/SocialDirectory.js";
 
 const { Schema, Types, isObjectIdOrHexString } = mongoose;
+const reactions = ["👍", "❤️", "😂", "😮", "🥰", "😢", "😡"];
 const Interaction = mongoose.model("SocialPostInteraction", new Schema({
   _id: { type: String, required: true },
   post: { type: Schema.Types.ObjectId, required: true },
   author: { type: Schema.Types.ObjectId, ref: "User", required: true },
   kind: { type: String, enum: ["like", "comment"], required: true },
   text: { type: String, maxlength: 500 },
+  reaction: { type: String, enum: reactions },
 }, { timestamps: true }).index({ post: 1, kind: 1, createdAt: -1, _id: -1 }));
 
 export function registerSocialEngagement(router, { blockedIds, profile, profileFields, sameId }) {
@@ -36,18 +38,21 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
   }
 
   async function summary(posts, viewer, blocked) {
+    const viewerId = new Types.ObjectId(viewer);
     const rows = await Interaction.aggregate([
       { $match: { post: { $in: posts }, author: { $nin: blocked } } },
       { $group: {
         _id: "$post",
         likes: { $sum: { $cond: [{ $eq: ["$kind", "like"] }, 1, 0] } },
         comments: { $sum: { $cond: [{ $eq: ["$kind", "comment"] }, 1, 0] } },
-        liked: { $max: { $cond: [
-          { $and: [{ $eq: ["$kind", "like"] }, { $eq: ["$author", new Types.ObjectId(viewer)] }] }, 1, 0,
+        reaction: { $max: { $cond: [
+          { $and: [{ $eq: ["$kind", "like"] }, { $eq: ["$author", viewerId] }] },
+          { $ifNull: ["$reaction", "👍"] },
+          null,
         ] } },
       } },
     ]);
-    return Object.fromEntries(rows.map(({ _id, liked, ...counts }) => [String(_id), { ...counts, liked: liked === 1 }]));
+    return Object.fromEntries(rows.map(({ _id, reaction, ...counts }) => [String(_id), { ...counts, reaction, liked: reaction != null }]));
   }
 
   router.get("/pages/:pageId/feed", route(async (req, res) => {
@@ -84,23 +89,27 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
     res.json(await summary(posts, viewer, blocked));
   }));
 
-  router.put("/posts/:postId/like", postRoute(async (req, res, { post, viewer, blocked }) => {
-    const { liked } = req.body ?? {};
-    if (typeof liked !== "boolean") return res.status(400).json({ message: "Invalid like." });
+  router.put(["/posts/:postId/like", "/posts/:postId/reaction"], postRoute(async (req, res, { post, viewer, blocked }) => {
+    const { liked, reaction = "👍" } = req.body ?? {};
+    if (typeof liked !== "boolean" || (liked && !reactions.includes(reaction))) {
+      return res.status(400).json({ message: "Choose a valid reaction." });
+    }
     const _id = `like:${post}:${viewer}`;
     if (liked) {
       try {
         await Interaction.updateOne({ _id }, {
           $setOnInsert: { post, author: viewer, kind: "like" },
+          $set: { reaction },
         }, { upsert: true });
       } catch (error) {
         if (error.code !== 11000) throw error;
+        await Interaction.updateOne({ _id }, { $set: { reaction } });
       }
     } else {
       await Interaction.deleteOne({ _id });
     }
     const counts = await summary([post], viewer, blocked);
-    res.json(counts[String(post)] ?? { likes: 0, comments: 0, liked: false });
+    res.json(counts[String(post)] ?? { likes: 0, comments: 0, liked: false, reaction: null });
   }));
 
   router.get("/posts/:postId/comments", postRoute(async (req, res, { post, viewer, blocked }) => {
