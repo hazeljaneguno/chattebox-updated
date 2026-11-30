@@ -15,7 +15,8 @@ export default function SocialDiscover({ socket, onMessage, notifications = fals
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
-const [post, setPost] = useState("");
+  const [post, setPost] = useState("");
+  const [postPhoto, setPostPhoto] = useState(null);
 
 function submitPost(event) {
   event.preventDefault();
