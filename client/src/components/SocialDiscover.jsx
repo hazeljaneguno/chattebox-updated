@@ -15,7 +15,7 @@ export default function SocialDiscover({ socket, onMessage, notifications = fals
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
-    const [postPhoto, setPostPhoto] = useState(null);
+const [post, setPost] = useState("");
 
 function submitPost(event) {
   event.preventDefault();
@@ -217,7 +217,15 @@ function submitPost(event) {
                 <Avatar name={item.author.username} photo={item.author.profilePicture} />
                 <span><strong>{item.author.username}</strong><small>{formatChatDate(item.date)}</small></span>
               </div>
-              <p>{item.text}</p>
+              {item.text && <p>{item.text}</p>}
+{item.media?.kind === "image" && item.media.url && (
+  <img
+    src={new URL(item.media.url, API_URL).href}
+    alt={`Photo posted by ${item.author.username}`}
+    loading="lazy"
+    style={{ display: "block", maxWidth: "100%", height: "auto" }}
+  />
+)}
             </article>
           ))}
         </section>}
