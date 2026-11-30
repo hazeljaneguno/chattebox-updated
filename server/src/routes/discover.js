@@ -8,6 +8,7 @@ import User from "../models/User.js";
 import Conversation from "../models/Conversation.js";
 import { SocialInvite, SocialLink, SocialPage, SocialPost } from "../models/SocialDirectory.js";
 import pageProfiles from "./pageProfiles.js";
+import pageOrders from "./pageOrders.js";
 
 const formats = new Map([
   ["image/jpeg", { extension: ".jpg", kind: "image", valid: (b) => b.subarray(0, 3).equals(Buffer.from([255, 216, 255])) }],
@@ -34,6 +35,7 @@ function receivePostMedia(req, res, next) {
 const router = Router();
 router.use(requireAuth);
 router.use("/page-profiles", pageProfiles);
+router.use("/pages/:pageId/orders", pageOrders);
 const profileFields = "username profilePicture digitalCreator creatorBio creatorCategory creatorCover";
 const sameId = (a, b) => String(a) === String(b);
 const clean = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
