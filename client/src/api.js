@@ -281,44 +281,49 @@ export const api = {
   },
 
   /* =======================================
-     USERS
+     USERS & SOCIAL DISCOVERY
   ======================================= */
 
- discoverSocial: (query = "") => request(`/api/social/discover?q=${encodeURIComponent(query)}`),
+  discoverSocial: (query = "") =>
+    request(`/api/social/discover?q=${encodeURIComponent(query)}`),
 
-// INTERNAL CHATTERBOX SHARING
-sharePostInternally: (postId, caption = "") =>
-  request(
-    `/api/social/discover/posts/${encodeURIComponent(postId)}/share-internally`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        caption,
-        eventId: crypto.randomUUID(),
-      }),
-    }
-  ),
+  // INTERNAL CHATTERBOX SHARING
+  sharePostInternally: (postId, caption = "") =>
+    request(
+      `/api/social/discover/posts/${encodeURIComponent(postId)}/share-internally`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          caption,
+          eventId: crypto.randomUUID(),
+        }),
+      }
+    ),
 
-// COPY ORIGINAL POST LINK
-getPostShareUrl: (postId) =>
-  request(`/api/social/discover/posts/${encodeURIComponent(postId)}/share-url`),
+  // COPY ORIGINAL POST LINK
+  getPostShareUrl: (postId) =>
+    request(
+      `/api/social/discover/posts/${encodeURIComponent(postId)}/share-url`
+    ),
 
-updateSocialDiscovery: (path, method, payload) =>
-  request(`/api/social/discover/${path}`, {
-    method,
-    body: payload instanceof FormData ? payload : JSON.stringify(payload),
-  }),
-
-    updateSocialDiscovery: (path, method, payload) =>
+  // UPDATE SOCIAL DISCOVERY
+  updateSocialDiscovery: (path, method, payload) =>
     request(`/api/social/discover/${path}`, {
       method,
-      body: payload instanceof FormData ? payload : JSON.stringify(payload),
+      body:
+        payload instanceof FormData
+          ? payload
+          : JSON.stringify(payload),
     }),
 
-  social: () => request("/api/social"),
+  social: () =>
+    request("/api/social"),
 
   updateFriendship: (id, action) =>
-    request(`/api/social/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { method: "POST" }),
+    request(
+      `/api/social/${encodeURIComponent(id)}/${encodeURIComponent(action)}`,
+      { method: "POST" }
+    ),
 
   users: (search = "", { includeActivity = false } = {}) =>
     request(
