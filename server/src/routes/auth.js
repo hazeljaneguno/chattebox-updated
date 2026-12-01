@@ -103,9 +103,9 @@ router.post("/signup", async (req, res) => {
     );
 
     return res.status(201).json({
-  user: publicUser(user),
-  token,
-});
+      user: publicUser(user),
+      token,
+    });
   } catch (error) {
     if (error?.code === 11000) {
       return res.status(409).json({
@@ -170,9 +170,9 @@ router.post("/login", async (req, res) => {
     );
 
     return res.json({
-  user: publicUser(user),
-  token,
-});
+      user: publicUser(user),
+      token,
+    });
   } catch (error) {
     console.error("Login error:", error);
 

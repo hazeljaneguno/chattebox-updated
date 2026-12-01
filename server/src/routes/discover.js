@@ -6,6 +6,8 @@ import mongoose from "mongoose";
 import { requireAuth } from "../middleware/requireAuth.js";
 import User from "../models/User.js";
 import Conversation from "../models/Conversation.js";
+import Friendship from "../models/Friendship.js";
+import SocialShare from "../models/SocialShare.js";
 import { SocialInvite, SocialLink, SocialPage, SocialPost } from "../models/SocialDirectory.js";
 import pageProfiles from "./pageProfiles.js";
 import pageOrders from "./pageOrders.js";
@@ -67,7 +69,7 @@ router.get("/", async (req, res, next) => {
     const blocked = await blockedIds(viewer);
     const q = clean(req.query.q, 80);
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    const [people, pages, posts, followers, me, invitations] = await Promise.all([
+    const [people, pages, posts, followers, me, invitations, friendships] = await Promise.all([
       User.find({ _id: { $nin: blocked }, username: pattern }).select(profileFields).sort({ username: 1 }).limit(30).lean(),
       SocialPage.find({ owner: { $nin: blocked }, name: pattern }).sort({ createdAt: -1 }).limit(30).lean(),
       q ? [] : SocialPost.find({ author: { $nin: blocked } }).sort({ createdAt: -1 }).limit(30).populate("author", profileFields).populate("page", "name").populate("taggedPeople", "username").lean(),
@@ -76,7 +78,44 @@ router.get("/", async (req, res, next) => {
       User.findById(viewer).select(profileFields).lean(),
       q ? [] : SocialInvite.find({ recipient: viewer, sender: { $nin: blocked } })
         .sort({ createdAt: -1 }).limit(30).populate("page", "name").lean(),
+      q ? [] : Friendship.find({ participants: viewer, status: "accepted" }).select("participants").lean(),
     ]);
+    const friendIds = friendships.flatMap((friendship) =>
+      friendship.participants.filter((id) => !sameId(id, viewer)).map(String)
+    ).filter((id) => !blocked.some((blockedId) => sameId(blockedId, id)));
+    const sharedRows = friendIds.length && !q
+      ? await SocialShare.find({ sharedBy: { $in: friendIds } })
+          .sort({ createdAt: -1 }).limit(30)
+          .populate("sharedBy", profileFields)
+          .populate({ path: "post", populate: [
+            { path: "author", select: profileFields },
+            { path: "page", select: "name" },
+            { path: "taggedPeople", select: "username" },
+          ] }).lean()
+      : [];
+    const hiddenPageIds = await SocialPage.find({ owner: { $in: blocked } }).distinct("_id");
+    const sharedPosts = sharedRows.filter((row) => row.post?.author && row.sharedBy &&
+      !blocked.some((id) => sameId(id, row.post.author._id)) &&
+      (!row.post.page || !hiddenPageIds.some((id) => sameId(id, row.post.page._id)))
+    ).map((row) => ({
+      id: String(row.post._id),
+      shareId: String(row._id),
+      isShared: true,
+      sharedBy: profile(row.sharedBy),
+      shareCaption: row.caption || "",
+      date: row.createdAt,
+      originalDate: row.post.createdAt,
+      author: profile(row.post.author),
+      text: row.post.text,
+      media: row.post.media ?? null,
+      mediaItems: row.post.mediaItems ?? [],
+      taggedPeople: (row.post.taggedPeople ?? [])
+        .filter((person) => !blocked.some((id) => sameId(id, person._id)))
+        .map((person) => ({ id: String(person._id), name: person.username })),
+      location: row.post.location || "",
+      activity: row.post.activity || "",
+      page: row.post.page ? { id: String(row.post.page._id), name: row.post.page.name } : null,
+    }));
     const targets = [viewer, ...people.map((p) => p._id), ...pages.map((p) => p._id), ...followers.map((f) => f.actor?._id).filter(Boolean)];
     const links = await SocialLink.aggregate([
       { $match: { target: { $in: targets }, actor: { $nin: blocked } } },
@@ -100,7 +139,8 @@ router.get("/", async (req, res, next) => {
         return { id: String(p._id), name: p.name, description: p.description,
           members: info?.count || 0, joined: Boolean(info?.mine), owned: sameId(p.owner, viewer) };
       }),
-      posts: posts.filter((p) => p.author).map((p) => ({
+      posts: [
+        ...posts.filter((p) => p.author).map((p) => ({
         id: String(p._id), author: profile(p.author), text: p.text, date: p.createdAt, media: p.media ?? null, mediaItems: p.mediaItems ?? [],
         taggedPeople: (p.taggedPeople ?? [])
           .filter((person) => !blocked.some((id) => sameId(id, person._id)))
@@ -108,7 +148,10 @@ router.get("/", async (req, res, next) => {
         location: p.location || "",
         activity: p.activity || "",
         page: p.page ? { id: String(p.page._id), name: p.page.name } : null,
+        isShared: false,
       })),
+        ...sharedPosts,
+      ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 30),
     });
   } catch (error) {
     next(error);

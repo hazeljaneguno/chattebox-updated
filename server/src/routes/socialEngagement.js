@@ -1,5 +1,7 @@
  import mongoose from "mongoose";
+import Friendship from "../models/Friendship.js";
 import { SocialPage, SocialPost } from "../models/SocialDirectory.js";
+import SocialShare from "../models/SocialShare.js";
 
 const { Schema, Types, isObjectIdOrHexString } = mongoose;
 function engagementTarget(value) {
@@ -190,6 +192,79 @@ router.get("/posts/:postId/share-url", postRoute(
     }
     const counts = await summary([{ post, photoIndex }], viewer, blocked);
     res.json(counts[key] ?? { likes: 0, comments: 0, liked: false, reaction: null, reactionCounts: {} });
+  }));
+
+  // Internal Chatterbox sharing. The share points to the original post; it never copies media or engagement.
+  router.post("/posts/:postId/share-internally", postRoute(async (req, res, { post, photoIndex, viewer, blocked }) => {
+    if (photoIndex !== null) {
+      return res.status(400).json({ message: "Share the complete post instead of an individual photo." });
+    }
+    const caption = typeof req.body?.caption === "string" ? req.body.caption.trim() : "";
+    if (caption.length > 1200) {
+      return res.status(400).json({ message: "Your share caption must be 1,200 characters or fewer." });
+    }
+    // A stable event ID makes client retries safe and prevents duplicate share counts.
+    const eventId = typeof req.body?.eventId === "string" && /^[a-f0-9-]{36}$/i.test(req.body.eventId)
+      ? req.body.eventId.toLowerCase()
+      : null;
+    if (!eventId) {
+      return res.status(400).json({ message: "A valid share event ID is required." });
+    }
+
+    const original = await SocialPost.findOne({
+      _id: post,
+      author: { $nin: blocked },
+    }).select("_id author page").lean();
+    if (!original) return unavailable(res);
+
+    // Do not let a share cross an existing block relationship.
+    const originalAuthor = String(original.author);
+    if (blocked.some((id) => sameId(id, originalAuthor))) return unavailable(res);
+
+    let share;
+    try {
+      share = await SocialShare.findOneAndUpdate(
+        { post: original._id, sharedBy: viewer },
+        { $set: { caption }, $setOnInsert: { post: original._id, sharedBy: viewer } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      ).lean();
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      share = await SocialShare.findOneAndUpdate(
+        { post: original._id, sharedBy: viewer },
+        { $set: { caption } },
+        { new: true }
+      ).lean();
+    }
+
+    try {
+      await Interaction.create({
+        _id: `share:${targetKey(original._id, null)}:${viewer}:${eventId}`,
+        post: original._id, author: viewer, kind: "share",
+      });
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+    }
+
+    const friends = await Friendship.find({
+      participants: viewer,
+      status: "accepted",
+    }).select("participants").lean();
+    const friendIds = friends.flatMap((friendship) =>
+      friendship.participants.filter((id) => !sameId(id, viewer)).map(String)
+    ).filter((id) => !blocked.some((blockedId) => sameId(blockedId, id)));
+
+    req.app.get("io")?.to(friendIds.map((id) => `user:${id}`)).emit("social:updated");
+    req.app.get("io")?.to(`user:${viewer}`).emit("social:updated");
+
+    const counts = await summary([{ post: original._id, photoIndex: null }], viewer, blocked);
+    return res.status(201).json({
+      ok: true,
+      shareId: String(share._id),
+      postId: String(original._id),
+      caption: share.caption,
+      engagement: counts[String(original._id)] ?? { likes: 0, comments: 0, shares: 0 },
+    });
   }));
 
   router.post("/posts/:postId/share", postRoute(async (req, res, { post, photoIndex, viewer, blocked }) => {
