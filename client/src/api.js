@@ -286,12 +286,18 @@ export const api = {
 
  discoverSocial: (query = "") => request(`/api/social/discover?q=${encodeURIComponent(query)}`),
 
-// INTERNAL POST SHARING
+// INTERNAL CHATTERBOX SHARING
 sharePostInternally: (postId, caption = "") =>
-  request(`/api/social/discover/posts/${encodeURIComponent(postId)}/share`, {
-    method: "POST",
-    body: JSON.stringify({ caption }),
-  }),
+  request(
+    `/api/social/discover/posts/${encodeURIComponent(postId)}/share-internally`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        caption,
+        eventId: crypto.randomUUID(),
+      }),
+    }
+  ),
 
 // COPY ORIGINAL POST LINK
 getPostShareUrl: (postId) =>

@@ -1,5 +1,14 @@
 import { useId, useRef, useState } from "react";
-import { MessageCircle, Send, Smile, ThumbsUp, Share2, Facebook, Copy } from "lucide-react";
+import {
+  MessageCircle,
+  Send,
+  Smile,
+  ThumbsUp,
+  Share2,
+  Copy,
+  Users,
+  X
+} from "lucide-react";
 import { API_URL, api } from "../api.js";
 import { formatChatDate } from "../utils/chatHelpers.js";
 import Avatar from "./Avatar.jsx";
@@ -19,7 +28,8 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved, o
   const path = `posts/${encodeURIComponent(post.id)}`;
   const isLiked = counts?.liked ?? false;
   const mediaUrl = post.media?.url && new URL(post.media.url, API_URL).href;
-  const [ shareOpen, setShareOpen ] = useState(false);
+const [shareOpen, setShareOpen] = useState(false);
+const [shareCaption, setShareCaption] = useState("");
 
   async function run(action) {
     if (busy) return;
@@ -60,6 +70,7 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved, o
   return `${window.location.origin}/discover?post=${encodeURIComponent(post.id)}`;
 }
 
+
 async function copyPostLink() {
   const data = await api.updateSocialDiscovery(
     `${path}/share-url`,
@@ -71,11 +82,25 @@ async function copyPostLink() {
   }
 
   await navigator.clipboard.writeText(data.url);
-
-  await saveShare();
-
   setShareOpen(false);
 }
+
+async function shareInternally() {
+  const result = await api.sharePostInternally(
+    post.id,
+    shareCaption.trim()
+  );
+
+  if (result.engagement) {
+    onShareSaved?.(result.engagement);
+  }
+
+  setShareCaption("");
+  setShareOpen(false);
+
+  await onChanged?.();
+}
+
 async function shareFacebook() {
   const data = await api.updateSocialDiscovery(
     `${path}/share-url`,
@@ -113,10 +138,30 @@ async function saveShare() {
 }
   return (
     <article className="discover-post">
-      <div className="discover-account">
-        <Avatar name={post.author.username} photo={post.author.profilePicture} />
-        <span><strong>{post.author.username}</strong><small>{formatChatDate(post.date)}</small></span>
-      </div>
+<div className="discover-account">
+  <Avatar
+    name={post.isShared ? post.sharedBy?.username : post.author.username}
+    photo={post.isShared ? post.sharedBy?.profilePicture : post.author.profilePicture}
+  />
+
+  <span>
+    {post.isShared ? (
+      <>
+        <strong>{post.sharedBy?.username} shared a post</strong>
+        <small>{formatChatDate(post.date)}</small>
+        {post.shareCaption && <p>{post.shareCaption}</p>}
+        <small>
+          Originally posted by {post.author.username}
+        </small>
+      </>
+    ) : (
+      <>
+        <strong>{post.author.username}</strong>
+        <small>{formatChatDate(post.date)}</small>
+      </>
+    )}
+  </span>
+</div>
       {post.page?.name && <small>{post.page.name}</small>}
       {post.text && <p>{post.text}</p>}
       {mediaUrl && post.media.kind === "image" && (
@@ -154,7 +199,7 @@ async function saveShare() {
 <button
   type="button"
   aria-expanded={shareOpen}
-  onClick={() => setShareOpen((previous) => !previous)}
+  onClick={() => setShareOpen(previous => !previous)}
 >
   <Share2 size={16} aria-hidden="true" />
   Share
@@ -165,15 +210,39 @@ async function saveShare() {
   )}
 </button>
       </div>
-      {shareOpen && (
+{shareOpen && (
   <div className="discover-share-menu">
-    <button type="button" onClick={shareFacebook}>
-      <Facebook size={18} />
-      Share on Facebook
+    <div className="discover-share-header">
+      <strong>Share to Chatterbox</strong>
+      <button
+        type="button"
+        aria-label="Close sharing"
+        onClick={() => setShareOpen(false)}
+      >
+        <X size={18} />
+      </button>
+    </div>
+
+    <textarea
+      value={shareCaption}
+      onChange={event => setShareCaption(event.target.value)}
+      placeholder="Say something about this post..."
+      maxLength={500}
+      rows={3}
+    />
+
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => void run(shareInternally)}
+    >
+      <Users size={18} />
+      Share to friends
     </button>
 
     <button
       type="button"
+      disabled={busy}
       onClick={() => void run(copyPostLink)}
     >
       <Copy size={18} />
