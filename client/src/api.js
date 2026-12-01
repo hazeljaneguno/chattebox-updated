@@ -284,7 +284,24 @@ export const api = {
      USERS
   ======================================= */
 
-  discoverSocial: (query = "") => request(`/api/social/discover?q=${encodeURIComponent(query)}`),
+ discoverSocial: (query = "") => request(`/api/social/discover?q=${encodeURIComponent(query)}`),
+
+// INTERNAL POST SHARING
+sharePostInternally: (postId, caption = "") =>
+  request(`/api/social/discover/posts/${encodeURIComponent(postId)}/share`, {
+    method: "POST",
+    body: JSON.stringify({ caption }),
+  }),
+
+// COPY ORIGINAL POST LINK
+getPostShareUrl: (postId) =>
+  request(`/api/social/discover/posts/${encodeURIComponent(postId)}/share-url`),
+
+updateSocialDiscovery: (path, method, payload) =>
+  request(`/api/social/discover/${path}`, {
+    method,
+    body: payload instanceof FormData ? payload : JSON.stringify(payload),
+  }),
 
     updateSocialDiscovery: (path, method, payload) =>
     request(`/api/social/discover/${path}`, {
