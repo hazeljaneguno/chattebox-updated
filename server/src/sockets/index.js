@@ -1,3 +1,4 @@
+
 import { registerGroupMessageHandlers } from "./groupMessageHandlers.js";
 import { registerGroupMessageEdit } from "./groupMessageEdit.js";
 import { registerGroupMessageDelete } from "./groupMessageDelete.js";
@@ -16,10 +17,26 @@ import { registerTypingHandlers } from "./typingHandlers.js";
 
 export function registerSocketHandlers(io) {
   io.on("connection", (socket) => {
+    // =====================================
+    // AUTHENTICATION
+    // =====================================
+
+    if (!socket.user?.id) {
+      console.warn("Unauthenticated socket disconnected:", socket.id);
+      socket.disconnect(true);
+      return;
+    }
+
     const userId = String(socket.user.id);
 
-socket.join(`user:${userId}`);
-registerTypingHandlers(io, socket);
+    // Join personal room for private messages and notifications
+    socket.join(`user:${userId}`);
+
+    // =====================================
+    // TYPING INDICATORS
+    // =====================================
+
+    registerTypingHandlers(io, socket);
 
     // =====================================
     // PRESENCE
@@ -67,7 +84,12 @@ registerTypingHandlers(io, socket);
     // =====================================
 
     socket.on("disconnect", (reason) => {
-      console.log("User disconnected:", socket.id, reason);
+      console.log(
+        "User disconnected:",
+        userId,
+        socket.id,
+        reason
+      );
     });
   });
 }
