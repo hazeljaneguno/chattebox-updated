@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+ import mongoose from "mongoose";
 import { SocialPage, SocialPost } from "../models/SocialDirectory.js";
 
 const { Schema, Types, isObjectIdOrHexString } = mongoose;
@@ -123,7 +123,30 @@ export function registerSocialEngagement(router, { blockedIds, profile, profileF
       })),
     });
   }));
+router.get("/posts/:postId/share-url", postRoute(
+  async (req, res, { post, photoIndex }) => {
+    const baseUrl = process.env.FRONTEND_URL;
 
+    if (!baseUrl) {
+      return res.status(500).json({
+        message: "Sharing is temporarily unavailable.",
+      });
+    }
+
+    const postUrl = new URL(
+      photoIndex === null
+        ? `/posts/${post}`
+        : `/posts/${post}?photo=${photoIndex}`,
+      baseUrl
+    ).href;
+
+    res.json({
+      url: postUrl,
+      facebookShareUrl:
+        `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(postUrl)}`,
+    });
+  }
+)); 
   router.get("/post-engagement", route(async (req, res) => {
     const ids = typeof req.query.ids === "string" ? req.query.ids.split(",") : [];
     const targets = ids.map(engagementTarget);

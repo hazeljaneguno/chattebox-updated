@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { MessageCircle, Send, Smile, ThumbsUp } from "lucide-react";
+import { MessageCircle, Send, Smile, ThumbsUp, Share2, Facebook, Copy } from "lucide-react";
 import { API_URL, api } from "../api.js";
 import { formatChatDate } from "../utils/chatHelpers.js";
 import Avatar from "./Avatar.jsx";
@@ -7,7 +7,7 @@ import "./SocialPostCard.css";
 
 const commentEmojis = ["👍", "❤️", "😂", "😊", "😮", "😢", "😡"];
 
-export default function SocialPostCard({ post, counts, onChanged, onLikeSaved }) {
+export default function SocialPostCard({ post, counts, onChanged, onLikeSaved, onShareSaved, }) {
   const commentsId = useId();
   const [thread, setThread] = useState(null);
   const [draft, setDraft] = useState("");
@@ -19,6 +19,7 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved })
   const path = `posts/${encodeURIComponent(post.id)}`;
   const isLiked = counts?.liked ?? false;
   const mediaUrl = post.media?.url && new URL(post.media.url, API_URL).href;
+  const [ shareOpen, setShareOpen ] = useState(false);
 
   async function run(action) {
     if (busy) return;
@@ -55,7 +56,61 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved })
       field?.setSelectionRange(start + emoji.length, start + emoji.length);
     });
   }
+  function getPostLink() {
+  return `${window.location.origin}/discover?post=${encodeURIComponent(post.id)}`;
+}
 
+async function copyPostLink() {
+  const data = await api.updateSocialDiscovery(
+    `${path}/share-url`,
+    "GET"
+  );
+
+  if (!data.url) {
+    throw new Error("Could not generate the post link.");
+  }
+
+  await navigator.clipboard.writeText(data.url);
+
+  await saveShare();
+
+  setShareOpen(false);
+}
+async function shareFacebook() {
+  const data = await api.updateSocialDiscovery(
+    `${path}/share-url`,
+    "GET"
+  );
+
+  if (!data.facebookShareUrl) {
+    throw new Error("Could not generate the Facebook sharing link.");
+  }
+
+  window.open(
+    data.facebookShareUrl,
+    "_blank",
+    "noopener,noreferrer,width=600,height=500"
+  );
+
+  await saveShare();
+
+  setShareOpen(false);
+}
+async function saveShare() {
+  const eventId = crypto.randomUUID();
+
+  const saved = await api.updateSocialDiscovery(
+    `${path}/share`,
+    "POST",
+    { eventId }
+  );
+
+  if (typeof saved.shares !== "number") {
+    throw new Error("Could not update the share count.");
+  }
+
+  onShareSaved(saved);
+}
   return (
     <article className="discover-post">
       <div className="discover-account">
@@ -96,7 +151,36 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved })
           Comments
           {counts && <span className="discover-action-count">{counts.comments}</span>}
         </button>
+<button
+  type="button"
+  aria-expanded={shareOpen}
+  onClick={() => setShareOpen((previous) => !previous)}
+>
+  <Share2 size={16} aria-hidden="true" />
+  Share
+  {counts && (
+    <span className="discover-action-count">
+      {counts.shares}
+    </span>
+  )}
+</button>
       </div>
+      {shareOpen && (
+  <div className="discover-share-menu">
+    <button type="button" onClick={shareFacebook}>
+      <Facebook size={18} />
+      Share on Facebook
+    </button>
+
+    <button
+      type="button"
+      onClick={() => void run(copyPostLink)}
+    >
+      <Copy size={18} />
+      Copy post link
+    </button>
+  </div>
+)}
       {error && <p role="alert">{error}</p>}
       {thread && (
         <section id={commentsId} className="discover-comment-thread" aria-label="Comments">

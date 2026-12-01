@@ -1,3 +1,56 @@
+.discover-share-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border-color, #ddd);
+  border-radius: 12px;
+  margin-top: 8px;
+}
+
+.discover-share-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 8px;
+}
+
+.discover-share-menu button:hover {
+  background: var(--hover-background, #f2f2f2);
+}
+.discover-share-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  margin-top: 8px;
+  background: var(--card-background, #fff);
+  border: 1px solid var(--border-color, #ddd);
+  border-radius: 10px;
+}
+
+.discover-share-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.discover-share-menu button:hover {
+  background: rgba(128, 128, 128, 0.12);
+}
 article.discover-post {
   margin-block: 12px;
   padding: 14px 0;
