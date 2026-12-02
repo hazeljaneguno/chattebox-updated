@@ -322,31 +322,6 @@ if (clientMessageId) {
         }
       }
 
-      // ==========================================
-      // SAVE PRIVATE MESSAGE
-      // ==========================================
-      const savedMessage = await Message.create({
-        conversationKey: key,
-        sender: sender._id,
-        recipient: recipient._id,
-        replyTo: originalMessage?._id || null,
-        text: cleanText,
-
-        ...(validAttachment && {
-          attachment: {
-            url: attachment.url,
-            originalName: attachment.originalName,
-            mimeType: attachment.mimeType,
-            size: attachment.size,
-            photoBatchId:
-              attachment.mimeType.startsWith("image/") &&
-              typeof attachment.photoBatchId === "string" &&
-              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(attachment.photoBatchId)
-                ? attachment.photoBatchId
-                : undefined,
-          },
-        }),
-      });
 // ==========================================
 // SAVE PRIVATE MESSAGE
 // ==========================================
