@@ -4,7 +4,7 @@ import { api } from "../api.js";
 import ChatScreen from "./ChatScreen.jsx";
 import SocialPostFeed from "./SocialPostFeed.jsx";
 
-export default function SocialPageFeed({ page, onBack }) {
+export default function SocialPageFeed({ page, onBack, onShareToMessenger }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
@@ -28,7 +28,7 @@ export default function SocialPageFeed({ page, onBack }) {
         {error && <p role="alert">{error}</p>}
         {!data && !error && <p role="status">Loading posts…</p>}
         {data?.description && <p>{data.description}</p>}
-        {data && (data.posts.length ? <SocialPostFeed posts={data.posts} /> : <p>No posts yet.</p>)}
+        {data && (data.posts.length ? <SocialPostFeed posts={data.posts} onShareToMessenger={onShareToMessenger} /> : <p>No posts yet.</p>)}
       </div>
     </ChatScreen>
   );

@@ -8,7 +8,12 @@ import SocialPageFeed from "./SocialPageFeed.jsx";
 import { formatChatDate } from "../utils/chatHelpers.js";
 import "./SocialDiscover.css";
 
-export default function SocialDiscover({ socket, onMessage, notifications = false }) {
+export default function SocialDiscover({
+  socket,
+  onMessage,
+  onShareToMessenger,
+  notifications = false,
+}) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("Home");
   const [result, setResult] = useState(null);
@@ -216,7 +221,10 @@ export default function SocialDiscover({ socket, onMessage, notifications = fals
               {busy ? "Posting…" : "Post"}
             </button>
           </form>
-          <SocialPostFeed posts={data.posts} />
+          <SocialPostFeed
+  posts={data.posts}
+  onShareToMessenger={onShareToMessenger}
+/>
         </section>}
         {(tab === "People" || (tab === "Home" && term)) && <section>
           <h2>People</h2>
@@ -253,7 +261,14 @@ export default function SocialDiscover({ socket, onMessage, notifications = fals
           ))}</ul>
         </section>}
       </>}
-      {openPage && <SocialPageFeed key={openPage.id} page={openPage} onBack={() => setOpenPage(null)} />}
+      {openPage && (
+  <SocialPageFeed
+    key={openPage.id}
+    page={openPage}
+    onBack={() => setOpenPage(null)}
+    onShareToMessenger={onShareToMessenger}
+  />
+)}
       {profile}
     </section>
   );

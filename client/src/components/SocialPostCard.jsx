@@ -16,7 +16,14 @@ import "./SocialPostCard.css";
 
 const commentEmojis = ["👍", "❤️", "😂", "😊", "😮", "😢", "😡"];
 
-export default function SocialPostCard({ post, counts, onChanged, onLikeSaved, onShareSaved, }) {
+export default function SocialPostCard({
+  post,
+  counts,
+  onChanged,
+  onLikeSaved,
+  onShareSaved,
+  onShareToMessenger,
+}) {
   const commentsId = useId();
   const [thread, setThread] = useState(null);
   const [draft, setDraft] = useState("");
@@ -30,7 +37,7 @@ export default function SocialPostCard({ post, counts, onChanged, onLikeSaved, o
   const mediaUrl = post.media?.url && new URL(post.media.url, API_URL).href;
 const [shareOpen, setShareOpen] = useState(false);
 const [shareCaption, setShareCaption] = useState("");
-
+const messengerShareRef = useRef(null);
   async function run(action) {
     if (busy) return;
     setBusy(true);
@@ -82,6 +89,67 @@ async function copyPostLink() {
   }
 
   await navigator.clipboard.writeText(data.url);
+  setShareOpen(false);
+}
+
+async function shareToMessenger() {
+  if (typeof onShareToMessenger !== "function") {
+    throw new Error("Messenger sharing is not connected yet.");
+  }
+
+  let pending = messengerShareRef.current;
+
+  if (!pending || String(pending.postId) !== String(post.id)) {
+    const data = await api.updateSocialDiscovery(
+      `${path}/share-url`,
+      "GET"
+    );
+
+    if (!data.url) {
+      throw new Error("Could not generate the post link.");
+    }
+
+    pending = {
+      postId: post.id,
+      url: data.url,
+      caption: shareCaption.trim(),
+      eventId: crypto.randomUUID(),
+      messageSent: false,
+    };
+
+    messengerShareRef.current = pending;
+  }
+
+  // Send the Messenger message only once after acknowledgement.
+  if (!pending.messageSent) {
+    pending.caption = shareCaption.trim();
+
+    await onShareToMessenger({
+      postId: post.id,
+      url: pending.url,
+      caption: pending.caption,
+    });
+
+    pending.messageSent = true;
+  }
+
+  // Reuse the same event ID if the share-count request needs retrying.
+  const saved = await api.updateSocialDiscovery(
+    `${path}/share`,
+    "POST",
+    { eventId: pending.eventId }
+  );
+
+  const summary = saved.summary ?? saved;
+
+  if (typeof summary.shares !== "number") {
+    throw new Error("The message was sent, but the share count could not be updated.");
+  }
+
+  onShareSaved?.(summary);
+
+  messengerShareRef.current = null;
+  setShareCaption("");
   setShareOpen(false);
 }
 
@@ -210,10 +278,12 @@ async function saveShare() {
   )}
 </button>
       </div>
+
 {shareOpen && (
   <div className="discover-share-menu">
     <div className="discover-share-header">
       <strong>Share to Chatterbox</strong>
+
       <button
         type="button"
         aria-label="Close sharing"
@@ -225,11 +295,20 @@ async function saveShare() {
 
     <textarea
       value={shareCaption}
-      onChange={event => setShareCaption(event.target.value)}
+      onChange={(event) => setShareCaption(event.target.value)}
       placeholder="Say something about this post..."
       maxLength={500}
       rows={3}
     />
+
+    <button
+      type="button"
+      disabled={busy || !onShareToMessenger}
+      onClick={() => void run(shareToMessenger)}
+    >
+      <Send size={18} />
+      Send in Messenger
+    </button>
 
     <button
       type="button"
@@ -250,6 +329,7 @@ async function saveShare() {
     </button>
   </div>
 )}
+
       {error && <p role="alert">{error}</p>}
       {thread && (
         <section id={commentsId} className="discover-comment-thread" aria-label="Comments">

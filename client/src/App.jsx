@@ -275,7 +275,10 @@ const [messageJump, setMessageJump] = useState(null);
   const handledCallActionsRef = useRef(new Set());
 
 const [callMessageNotifications, setCallMessageNotifications] = useState({});  
-
+const [socialDestination, setSocialDestination] = useState(null);
+const [socialWebOpen, setSocialWebOpen] = useState(false);
+const [pendingSocialShare, setPendingSocialShare] = useState(null);
+const socialShareResolverRef = useRef(null);
   // =========================
   // 11. ACTIVE CHAT
   // =========================
@@ -838,34 +841,33 @@ function clearCallMessageNotifications(chatId) {
   // =========================
   // 15. MESSAGE ACTIONS HOOK
   // =========================
-
-  const {
-    pendingPhotos,
-    sendMessage,
-    handleReply,
-    handleDeleteMessage,
-    startEditing,
-    cancelEditing,
-    saveEditedMessage,
-    removeImage,
-  } = useMessageActions({
-    activeChat,
-    draft,
-    setDraft,
-    replyTo,
-    setReplyTo,
-    inputRef,
-    socketRef,
-    showNotice,
-    setError,
-    setMentionSuccessToast,
-    editDraft,
-    setEditDraft,
-    setEditingMessageId,
-    setSavingEdit,
-    savingEdit,
-  });
-
+const {
+  pendingPhotos,
+  sendMessage,
+  sendTextToChat,
+  handleReply,
+  handleDeleteMessage,
+  startEditing,
+  cancelEditing,
+  saveEditedMessage,
+  removeImage,
+} = useMessageActions({
+  activeChat,
+  draft,
+  setDraft,
+  replyTo,
+  setReplyTo,
+  inputRef,
+  socketRef,
+  showNotice,
+  setError,
+  setMentionSuccessToast,
+  editDraft,
+  setEditDraft,
+  setEditingMessageId,
+  setSavingEdit,
+  savingEdit,
+});
   // =========================
   // 16. CHAT MESSAGES HOOK
   // =========================
@@ -2514,6 +2516,68 @@ useEffect(() => {
     );
   }
 
+function openSocialShare(share) {
+  return new Promise((resolve, reject) => {
+    if (socialShareResolverRef.current) {
+      reject(new Error("Another social share is already in progress."));
+      return;
+    }
+
+    socialShareResolverRef.current = {
+      ...share,
+      resolve,
+      reject,
+    };
+
+    setError("");
+    setNewSearch("");
+    setRecipientSearch(null);
+    setShowNewChat(true);
+  });
+}
+
+async function handleFindPeopleSelect(person) {
+  const pending = socialShareResolverRef.current;
+
+  // Normal new-chat selection remains unchanged.
+  if (!pending) {
+    selectChat(person);
+    return;
+  }
+
+  // Only accepted friends and existing groups are eligible.
+  if (
+    !person?.isGroup &&
+    person?.conversationStatus !== "accepted"
+  ) {
+    setError("You can only share with accepted Messenger friends.");
+    return;
+  }
+
+  try {
+    const messageText = [
+      pending.caption,
+      pending.url,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    await sendTextToChat(person, messageText);
+
+    // Resolve only after the Messenger server acknowledges the message.
+    socialShareResolverRef.current = null;
+    setShowNewChat(false);
+    setNewSearch("");
+    setError("");
+
+    pending.resolve({ recipient: person });
+  } catch (error) {
+    setError(
+      error.message || "Could not send the post in Messenger."
+    );
+  }
+}
+
 useEffect(() => {
   const url = new URL(window.location.href);
   const receive = ({ id, name = "" }) => {
@@ -3171,10 +3235,18 @@ const typingMessage =
             </div>
           </header>
           <div className="social-web-content">
-            <SocialDiscover socket={socket} onMessage={(person) => {
-            setSocialWebOpen(false);
-            selectChat({ ...person, id: person.id, name: person.username || person.name });
-            }} />
+            <SocialDiscover
+  socket={socket}
+  onShareToMessenger={openSocialShare}
+  onMessage={(person) => {
+    setSocialWebOpen(false);
+    selectChat({
+      ...person,
+      id: person.id,
+      name: person.username || person.name,
+    });
+  }}
+/>
           </div>
         </section>
       )}
@@ -3545,32 +3617,45 @@ onAction={async (action, payload) => {
           </div>
         )}
       </section>
+{/* FIND PEOPLE MODAL */}
+<FindPeopleModal
+  open={showNewChat}
+  setOpen={(open) => {
+    if (!open && socialShareResolverRef.current) {
+      const pending = socialShareResolverRef.current;
+      socialShareResolverRef.current = null;
+      pending.reject(new Error("Sharing was cancelled."));
+    }
 
-      {/* FIND PEOPLE MODAL */}
-      <FindPeopleModal
-        open={showNewChat}
-        setOpen={setShowNewChat}
-        newSearch={newSearch}
-        setNewSearch={(query) => {
-          setRecipientSearch(null);
-          setNewSearch(query);
-        }}
-        searchResults={recipientSearch?.query === newSearch ? recipientSearch.users : []}
-        searchPending={recipientSearch?.query !== newSearch}
-        searchError={recipientSearch?.query === newSearch ? recipientSearch.error : ""}
-        groups={chats.filter((chat) => chat.isGroup)}
-        onlineIds={onlineIds}
-        selectChat={selectChat}
-        onCreateGroup={() => {
-          setShowNewChat(false);
-          setError("");
-          setSelectedMemberIds([]);
-          setGroupName("");
-          setNewSearch("");
-          setSearchResults([]);
-          setShowCreateGroup(true);
-        }}
-      />
+    setShowNewChat(open);
+  }}
+  newSearch={newSearch}
+  setNewSearch={(query) => {
+    setRecipientSearch(null);
+    setNewSearch(query);
+  }}
+  searchResults={recipientSearch?.query === newSearch ? recipientSearch.users : []}
+  searchPending={recipientSearch?.query !== newSearch}
+  searchError={recipientSearch?.query === newSearch ? recipientSearch.error : ""}
+  groups={chats.filter((chat) => chat.isGroup)}
+  onlineIds={onlineIds}
+  selectChat={handleFindPeopleSelect}
+  socialSharing={Boolean(socialShareResolverRef.current)}
+  onCreateGroup={() => {
+    if (socialShareResolverRef.current) {
+      setError("Finish or cancel the social share before creating a group.");
+      return;
+    }
+
+    setShowNewChat(false);
+    setError("");
+    setSelectedMemberIds([]);
+    setGroupName("");
+    setNewSearch("");
+    setSearchResults([]);
+    setShowCreateGroup(true);
+  }}
+/>
 
       {/* SETTINGS PANEL */}
       <SettingsModal

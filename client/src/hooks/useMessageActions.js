@@ -167,7 +167,60 @@ export default function useMessageActions({
     setError,
     setMentionSuccessToast,
   ]);
+  // Send a text message directly to a selected private or group chat.
+  const sendTextToChat = useCallback(async (chat, text) => {
+    if (!chat?.id || !text?.trim()) {
+      throw new Error("A recipient and message are required.");
+    }
 
+    const currentSocket = socketRef.current;
+
+    if (!currentSocket?.connected) {
+      throw new Error("You're offline from the chat server. Reconnect and try again.");
+    }
+
+    const isGroup = Boolean(chat.isGroup);
+
+    const eventName = isGroup
+      ? "group:message:send"
+      : "message:send";
+
+    const payload = isGroup
+      ? {
+          groupId: chat.id,
+          text: text.trim(),
+          attachment: null,
+          replyTo: null,
+        }
+      : {
+          recipientId: chat.id,
+          text: text.trim(),
+          attachment: null,
+          replyTo: null,
+        };
+
+    const result = await new Promise((resolve, reject) => {
+      currentSocket.timeout(5000).emit(
+        eventName,
+        payload,
+        (timeoutError, response) => {
+          if (timeoutError) {
+            reject(new Error("The server did not respond. Please try again."));
+            return;
+          }
+
+          if (!response?.ok) {
+            reject(new Error(response?.message || "Message could not be sent."));
+            return;
+          }
+
+          resolve(response);
+        }
+      );
+    });
+
+    return result;
+  }, [socketRef]);
   // Start editing.
   const startEditing = useCallback((message) => {
     if (!message || message.isDeleted) return;
@@ -359,9 +412,10 @@ export default function useMessageActions({
     );
   }, [socketRef, setError]);
 
-  return {
+    return {
     pendingPhotos,
     sendMessage,
+    sendTextToChat,
     handleReply,
     handleDeleteMessage,
     startEditing,

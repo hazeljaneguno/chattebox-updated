@@ -13,7 +13,10 @@ const empty = {
   reactionCounts: {},
 };
 
-export default function SocialPostFeed({ posts }) {
+export default function SocialPostFeed({
+  posts = [],
+  onShareToMessenger,
+}) {
   const [counts, setCounts] = useState(null);
   const [error, setError] = useState("");
 
@@ -22,6 +25,7 @@ export default function SocialPostFeed({ posts }) {
   const load = useCallback(async (signal) => {
     if (!ids) {
       setCounts({ ids, data: {} });
+      setError("");
       return;
     }
 
@@ -36,13 +40,15 @@ export default function SocialPostFeed({ posts }) {
     }
   }, [ids]);
 
-  // Update an individual post's engagement summary.
   const updatePost = useCallback((postId, summary) => {
     setCounts((previous) => ({
       ids,
       data: {
         ...(previous?.ids === ids ? previous.data : {}),
-        [postId]: summary,
+        [postId]: {
+          ...(previous?.ids === ids ? previous.data[postId] : {}),
+          ...summary,
+        },
       },
     }));
   }, [ids]);
@@ -91,6 +97,7 @@ export default function SocialPostFeed({ posts }) {
           onShareSaved={(summary) =>
             updatePost(post.id, summary)
           }
+          onShareToMessenger={onShareToMessenger}
         />
       ))}
     </>
