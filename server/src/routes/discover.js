@@ -94,28 +94,60 @@ router.get("/", async (req, res, next) => {
           ] }).lean()
       : [];
     const hiddenPageIds = await SocialPage.find({ owner: { $in: blocked } }).distinct("_id");
-    const sharedPosts = sharedRows.filter((row) => row.post?.author && row.sharedBy &&
-      !blocked.some((id) => sameId(id, row.post.author._id)) &&
-      (!row.post.page || !hiddenPageIds.some((id) => sameId(id, row.post.page._id)))
-    ).map((row) => ({
-      id: String(row.post._id),
-      shareId: String(row._id),
-      isShared: true,
-      sharedBy: profile(row.sharedBy),
-      shareCaption: row.caption || "",
-      date: row.createdAt,
-      originalDate: row.post.createdAt,
-      author: profile(row.post.author),
-      text: row.post.text,
-      media: row.post.media ?? null,
-      mediaItems: row.post.mediaItems ?? [],
-      taggedPeople: (row.post.taggedPeople ?? [])
-        .filter((person) => !blocked.some((id) => sameId(id, person._id)))
-        .map((person) => ({ id: String(person._id), name: person.username })),
-      location: row.post.location || "",
-      activity: row.post.activity || "",
-      page: row.post.page ? { id: String(row.post.page._id), name: row.post.page.name } : null,
-    }));
+    
+const sharedPosts = sharedRows
+  .filter((row) =>
+    row.post?.author &&
+    row.sharedBy &&
+
+    // Do not create a shared entry when the owner shares their own post.
+    !sameId(row.sharedBy._id, row.post.author._id) &&
+
+    // Exclude posts from blocked authors.
+    !blocked.some((id) => sameId(id, row.post.author._id)) &&
+
+    // Exclude posts from pages owned by blocked users.
+    (!row.post.page ||
+      !hiddenPageIds.some((id) => sameId(id, row.post.page._id)))
+  )
+  .map((row) => ({
+    id: String(row.post._id),
+    shareId: String(row._id),
+
+    // Match the Android Post model.
+    isSharedPost: true,
+    sharedBy: profile(row.sharedBy),
+    shareCaption: row.caption || "",
+
+    date: row.createdAt,
+    originalDate: row.post.createdAt,
+
+    // Keep the original owner's post content.
+    author: profile(row.post.author),
+    text: row.post.text,
+    media: row.post.media ?? null,
+    mediaItems: row.post.mediaItems ?? [],
+
+    taggedPeople: (row.post.taggedPeople ?? [])
+      .filter((person) =>
+        !blocked.some((id) => sameId(id, person._id))
+      )
+      .map((person) => ({
+        id: String(person._id),
+        name: person.username,
+      })),
+
+    location: row.post.location || "",
+    activity: row.post.activity || "",
+
+    page: row.post.page
+      ? {
+          id: String(row.post.page._id),
+          name: row.post.page.name,
+        }
+      : null,
+  }));
+
     const targets = [viewer, ...people.map((p) => p._id), ...pages.map((p) => p._id), ...followers.map((f) => f.actor?._id).filter(Boolean)];
     const links = await SocialLink.aggregate([
       { $match: { target: { $in: targets }, actor: { $nin: blocked } } },
