@@ -114,6 +114,7 @@ async function shareToMessenger() {
       url: data.url,
       caption: shareCaption.trim(),
       eventId: crypto.randomUUID(),
+      clientMessageId: crypto.randomUUID(),
       messageSent: false,
     };
 
@@ -124,11 +125,12 @@ async function shareToMessenger() {
   if (!pending.messageSent) {
     pending.caption = shareCaption.trim();
 
-    await onShareToMessenger({
-      postId: post.id,
-      url: pending.url,
-      caption: pending.caption,
-    });
+await onShareToMessenger({
+  postId: post.id,
+  url: pending.url,
+  caption: pending.caption,
+  clientMessageId: pending.clientMessageId,
+});
 
     pending.messageSent = true;
   }

@@ -192,7 +192,13 @@ const messageSchema = new Schema(
       type: Date,
       default: null,
     },
-
+    
+clientMessageId: {
+  type: String,
+  trim: true,
+  maxlength: 36,
+  default: undefined,
+},
     /* =====================================
        MESSAGE DELIVERY
     ===================================== */
@@ -238,7 +244,28 @@ const messageSchema = new Schema(
     timestamps: true,
   }
 );
+messageSchema.pre("validate", function () {
+  const hasText = Boolean(this.text?.trim());
+  const hasAttachment = Boolean(this.attachment?.url);
 
+  const allowedEmptyTypes = [
+    "conversation_notice",
+    "group_call",
+    "group_call_started",
+    "group_call_ended",
+  ];
+
+  if (
+    !hasText &&
+    !hasAttachment &&
+    !allowedEmptyTypes.includes(this.type)
+  ) {
+    this.invalidate(
+      "text",
+      "A message must contain text or an attachment."
+    );
+  }
+});
 /* =========================================
    INDEXES
 ========================================= */
@@ -260,7 +287,19 @@ messageSchema.index({
   groupId: 1,
   callId: 1,
 });
-
+messageSchema.index(
+  {
+    sender: 1,
+    conversationKey: 1,
+    clientMessageId: 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      clientMessageId: { $type: "string" },
+    },
+  }
+);
 /* =========================================
    EXPORT
 ========================================= */

@@ -5,6 +5,81 @@ import GroupMessage from "../models/GroupMessage.js";
 import User from "../models/User.js";
 import { sendPushNotification } from "../utils/sendPushNotification.js";
 
+const CLIENT_MESSAGE_ID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+async function populateGroupMessage(savedMessage) {
+  await savedMessage.populate([
+    {
+      path: "sender",
+      select: "_id username profilePicture",
+    },
+    {
+      path: "replyTo",
+      select: "_id text sender attachment",
+      populate: {
+        path: "sender",
+        select: "_id username profilePicture",
+      },
+    },
+  ]);
+
+  return savedMessage;
+}
+
+function formatGroupMessage(savedMessage, group) {
+  return {
+    id: savedMessage._id.toString(),
+    groupId: group._id.toString(),
+
+    senderId: savedMessage.sender?._id?.toString(),
+    senderName: savedMessage.sender?.username || "User",
+
+    senderProfilePicture:
+      savedMessage.sender?.profilePicture || "",
+
+    text: savedMessage.text,
+
+    deliveredTo: [],
+    readBy: [],
+
+    reactions: (savedMessage.reactions || []).map((reaction) => ({
+      userId: String(reaction.user),
+      emoji: reaction.emoji,
+      createdAt: reaction.createdAt,
+    })),
+
+    attachment: savedMessage.attachment?.url
+      ? savedMessage.attachment
+      : null,
+
+    createdAt: savedMessage.createdAt,
+    updatedAt: savedMessage.updatedAt,
+
+    replyTo: savedMessage.replyTo
+      ? {
+          id: savedMessage.replyTo._id.toString(),
+
+          senderId:
+            savedMessage.replyTo.sender?._id?.toString(),
+
+          senderName:
+            savedMessage.replyTo.sender?.username || "User",
+
+          senderProfilePicture:
+            savedMessage.replyTo.sender?.profilePicture || "",
+
+          text: savedMessage.replyTo.text,
+
+          attachment:
+            savedMessage.replyTo.attachment?.url
+              ? savedMessage.replyTo.attachment
+              : null,
+        }
+      : null,
+  };
+}
+
 export function registerGroupMessageHandlers(io, socket) {
   const userId = socket.user.id;
 
@@ -15,8 +90,20 @@ export function registerGroupMessageHandlers(io, socket) {
         text,
         attachment,
         replyTo,
+        clientMessageId,
       } = payload || {};
-
+if (
+  clientMessageId !== undefined &&
+  (
+    typeof clientMessageId !== "string" ||
+    !CLIENT_MESSAGE_ID_REGEX.test(clientMessageId)
+  )
+) {
+  return callback?.({
+    ok: false,
+    message: "Invalid client message ID.",
+  });
+}
       // ==========================================
       // VALIDATE GROUP ID
       // ==========================================
@@ -70,7 +157,28 @@ export function registerGroupMessageHandlers(io, socket) {
           message: "Group not found or you are not a member.",
         });
       }
+// ==========================================
+// IDEMPOTENCY CHECK
+// ==========================================
+if (clientMessageId) {
+  const existingMessage = await GroupMessage.findOne({
+    group: group._id,
+    sender: userId,
+    clientMessageId,
+  });
 
+  if (existingMessage) {
+    await populateGroupMessage(existingMessage);
+
+    return callback?.({
+      ok: true,
+      message: formatGroupMessage(
+        existingMessage,
+        group
+      ),
+    });
+  }
+}
       // ==========================================
       // VALIDATE REPLY
       // ==========================================
@@ -97,102 +205,80 @@ export function registerGroupMessageHandlers(io, socket) {
           });
         }
       }
+// ==========================================
+// SAVE GROUP MESSAGE
+// ==========================================
+let savedMessage;
+let wasDuplicate = false;
 
-      // ==========================================
-      // SAVE GROUP MESSAGE
-      // ==========================================
+const messageData = {
+  group: group._id,
+  sender: userId,
+  replyTo: originalMessage?._id || null,
+  text: cleanText,
 
-      const savedMessage = await GroupMessage.create({
-        group: group._id,
-        sender: userId,
-        replyTo: originalMessage?._id || null,
-        text: cleanText,
+  ...(clientMessageId && { clientMessageId }),
 
-        ...(validAttachment && {
-          attachment: {
-            url: attachment.url,
-            originalName: attachment.originalName,
-            mimeType: attachment.mimeType,
-            size: attachment.size,
-            photoBatchId:
-              attachment.mimeType.startsWith("image/") &&
-              typeof attachment.photoBatchId === "string" &&
-              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(attachment.photoBatchId)
-                ? attachment.photoBatchId
-                : undefined,
-          },
-        }),
-      });
+  ...(validAttachment && {
+    attachment: {
+      url: attachment.url,
+      originalName: attachment.originalName,
+      mimeType: attachment.mimeType,
+      size: attachment.size,
+      photoBatchId:
+        attachment.mimeType.startsWith("image/") &&
+        typeof attachment.photoBatchId === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          attachment.photoBatchId
+        )
+          ? attachment.photoBatchId
+          : undefined,
+    },
+  }),
+};
 
-      await savedMessage.populate([
-        {
-          path: "sender",
-          select: "_id username profilePicture",
-        },
-        {
-          path: "replyTo",
-          select: "_id text sender attachment",
-          populate: {
-            path: "sender",
-            select: "_id username profilePicture",
-          },
-        },
-      ]);
+try {
+  savedMessage = await GroupMessage.create(messageData);
+} catch (error) {
+  // Another simultaneous request may have saved this ID first.
+  if (error.code !== 11000 || !clientMessageId) {
+    throw error;
+  }
 
-      // ==========================================
-      // FORMAT MESSAGE
-      // ==========================================
+  savedMessage = await GroupMessage.findOne({
+    group: group._id,
+    sender: userId,
+    clientMessageId,
+  });
 
-      const message = {
-        id: savedMessage._id.toString(),
-        groupId: group._id.toString(),
-        senderId: savedMessage.sender?._id?.toString(),
-        senderName: savedMessage.sender?.username || "User",
-         
-        senderProfilePicture:
-          savedMessage.sender?.profilePicture || "",
-          
-        text: savedMessage.text,
+  if (!savedMessage) {
+    throw error;
+  }
 
-        deliveredTo: [],
-        readBy: [],
+  wasDuplicate = true;
+}
 
-        reactions: (savedMessage.reactions || []).map((reaction) => ({
-          userId: String(reaction.user),
-          emoji: reaction.emoji,
-          createdAt: reaction.createdAt,
-        })),
+// ==========================================
+// POPULATE MESSAGE
+// ==========================================
+await populateGroupMessage(savedMessage);
 
-        attachment: savedMessage.attachment?.url
-          ? savedMessage.attachment
-          : null,
+// ==========================================
+// FORMAT MESSAGE
+// ==========================================
+const message = formatGroupMessage(
+  savedMessage,
+  group
+);
 
-        createdAt: savedMessage.createdAt,
-        updatedAt: savedMessage.updatedAt,
-
-        replyTo: savedMessage.replyTo
-          ? {
-              id: savedMessage.replyTo._id.toString(),
-
-              senderId:
-                savedMessage.replyTo.sender?._id?.toString(),
-
-              senderName:
-                savedMessage.replyTo.sender?.username || "User",
-
-              senderProfilePicture:
-  savedMessage.replyTo.sender?.profilePicture || "",
-
-              text: savedMessage.replyTo.text,
-
-              attachment:
-                savedMessage.replyTo.attachment?.url
-                  ? savedMessage.replyTo.attachment
-                  : null,
-            }
-          : null,
-      };
-
+// A duplicate retry gets the original acknowledgement.
+// Do not repeat broadcasts or notifications.
+if (wasDuplicate) {
+  return callback?.({
+    ok: true,
+    message,
+  });
+}
       // ==========================================
       // BROADCAST TO GROUP MEMBERS
       // ==========================================

@@ -13,7 +13,75 @@ function createConversationKey(userA, userB) {
     .sort()
     .join(":");
 }
+const CLIENT_MESSAGE_ID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+async function populatePrivateMessage(savedMessage) {
+  await savedMessage.populate([
+    {
+      path: "sender",
+      select: "_id username profilePicture",
+    },
+    {
+      path: "replyTo",
+      select: "_id text sender attachment",
+      populate: {
+        path: "sender",
+        select: "_id username profilePicture",
+      },
+    },
+  ]);
+
+  return savedMessage;
+}
+
+function formatPrivateMessage(savedMessage, recipient) {
+  return {
+    id: savedMessage._id.toString(),
+
+    senderId: savedMessage.sender._id.toString(),
+
+    senderName:
+      savedMessage.sender.username || "User",
+
+    recipientId: recipient._id.toString(),
+    recipientName: recipient.username,
+
+    text: savedMessage.text,
+
+    senderProfilePicture:
+      savedMessage.sender?.profilePicture || "",
+
+    attachment: savedMessage.attachment?.url
+      ? savedMessage.attachment
+      : null,
+
+    createdAt: savedMessage.createdAt,
+    updatedAt: savedMessage.updatedAt,
+
+    replyTo: savedMessage.replyTo
+      ? {
+          id: savedMessage.replyTo._id.toString(),
+
+          senderId:
+            savedMessage.replyTo.sender?._id?.toString(),
+
+          senderName:
+            savedMessage.replyTo.sender?.username || "User",
+
+          senderProfilePicture:
+            savedMessage.replyTo.sender?.profilePicture || "",
+
+          text: savedMessage.replyTo.text,
+
+          attachment:
+            savedMessage.replyTo.attachment?.url
+              ? savedMessage.replyTo.attachment
+              : null,
+        }
+      : null,
+  };
+}
 export function registerPrivateMessageHandlers(io, socket) {
   const userId = socket.user.id;
 
@@ -24,6 +92,7 @@ export function registerPrivateMessageHandlers(io, socket) {
         text,
         attachment,
         replyTo,
+        clientMessageId,
       } = payload || {};
 
       // ==========================================
@@ -35,7 +104,18 @@ export function registerPrivateMessageHandlers(io, socket) {
           message: "Invalid recipient.",
         });
       }
-
+if (
+  clientMessageId !== undefined &&
+  (
+    typeof clientMessageId !== "string" ||
+    !CLIENT_MESSAGE_ID_REGEX.test(clientMessageId)
+  )
+) {
+  return callback?.({
+    ok: false,
+    message: "Invalid client message ID.",
+  });
+}
       if (recipientId.toString() === userId.toString()) {
         return callback?.({
           ok: false,
@@ -154,6 +234,28 @@ export function registerPrivateMessageHandlers(io, socket) {
           message: "This message request was rejected.",
         });
       }
+      // ==========================================
+// IDEMPOTENCY CHECK
+// ==========================================
+if (clientMessageId) {
+  const existingMessage = await Message.findOne({
+    sender: sender._id,
+    conversationKey: key,
+    clientMessageId,
+  });
+
+  if (existingMessage) {
+    await populatePrivateMessage(existingMessage);
+
+    return callback?.({
+      ok: true,
+      message: formatPrivateMessage(
+        existingMessage,
+        recipient
+      ),
+    });
+  }
+}
 
       // ==========================================
       // CHECK PENDING MESSAGE REQUEST
@@ -245,72 +347,81 @@ export function registerPrivateMessageHandlers(io, socket) {
           },
         }),
       });
+// ==========================================
+// SAVE PRIVATE MESSAGE
+// ==========================================
+let savedMessage;
+let wasDuplicate = false;
 
-      // ==========================================
-      // POPULATE MESSAGE
-      // ==========================================
-      await savedMessage.populate([
-        {
-          path: "sender",
-          select: "_id username profilePicture",
-        },
-        {
-          path: "replyTo",
-          select: "_id text sender attachment",
-          populate: {
-            path: "sender",
-            select: "_id username profilePicture",
-          },
-        },
-      ]);
+const messageData = {
+  conversationKey: key,
+  sender: sender._id,
+  recipient: recipient._id,
+  replyTo: originalMessage?._id || null,
+  text: cleanText,
 
-      // ==========================================
-      // FORMAT MESSAGE FOR FRONTEND
-      // ==========================================
-      const message = {
-        id: savedMessage._id.toString(),
+  ...(clientMessageId && { clientMessageId }),
 
-        senderId: savedMessage.sender._id.toString(),
+  ...(validAttachment && {
+    attachment: {
+      url: attachment.url,
+      originalName: attachment.originalName,
+      mimeType: attachment.mimeType,
+      size: attachment.size,
+      photoBatchId:
+        attachment.mimeType.startsWith("image/") &&
+        typeof attachment.photoBatchId === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          attachment.photoBatchId
+        )
+          ? attachment.photoBatchId
+          : undefined,
+    },
+  }),
+};
 
-        senderName:
-          savedMessage.sender.username || "User",
+try {
+  savedMessage = await Message.create(messageData);
+} catch (error) {
+  // Another simultaneous request may have saved this ID first.
+  if (error.code !== 11000 || !clientMessageId) {
+    throw error;
+  }
 
-        recipientId: recipient._id.toString(),
-        recipientName: recipient.username,
+  savedMessage = await Message.findOne({
+    sender: sender._id,
+    conversationKey: key,
+    clientMessageId,
+  });
 
-        text: savedMessage.text,
+  if (!savedMessage) {
+    throw error;
+  }
 
-        senderProfilePicture: savedMessage.sender?.profilePicture || "",
+  wasDuplicate = true;
+}
 
-        attachment: savedMessage.attachment?.url
-          ? savedMessage.attachment
-          : null,
+// ==========================================
+// POPULATE MESSAGE
+// ==========================================
+await populatePrivateMessage(savedMessage);
 
-        createdAt: savedMessage.createdAt,
-        updatedAt: savedMessage.updatedAt,
+// ==========================================
+// FORMAT MESSAGE FOR FRONTEND
+// ==========================================
+const message = formatPrivateMessage(
+  savedMessage,
+  recipient
+);
 
-        replyTo: savedMessage.replyTo
-          ? {
-              id: savedMessage.replyTo._id.toString(),
-
-              senderId:
-                savedMessage.replyTo.sender?._id?.toString(),
-
-              senderName:
-                savedMessage.replyTo.sender?.username || "User",
-
-              senderProfilePicture:
-                savedMessage.replyTo.sender?.profilePicture || "",
-
-              text: savedMessage.replyTo.text,
-
-              attachment:
-                savedMessage.replyTo.attachment?.url
-                  ? savedMessage.replyTo.attachment
-                  : null,
-            }
-          : null,
-      };
+// A duplicate retry receives the original acknowledgement.
+// Do not broadcast or send another push notification.
+if (wasDuplicate) {
+  return callback?.({
+    ok: true,
+    message,
+  });
+}
 
       // ==========================================
       // EMIT MESSAGE TO BOTH PARTICIPANTS

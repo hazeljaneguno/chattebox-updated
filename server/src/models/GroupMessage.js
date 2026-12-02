@@ -73,6 +73,11 @@ const groupMessageSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+    clientMessageId: {
+  type: String,
+  trim: true,
+  maxlength: 36,
+},
 
     // The original group message being replied to
     replyTo: {
@@ -220,5 +225,17 @@ groupMessageSchema.index(
     partialFilterExpression: { type: "group_call_ended" },
   }
 );
-
+groupMessageSchema.index(
+  {
+    sender: 1,
+    group: 1,
+    clientMessageId: 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      clientMessageId: { $type: "string" },
+    },
+  }
+);
 export default mongoose.model("GroupMessage", groupMessageSchema);

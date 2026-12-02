@@ -2562,7 +2562,9 @@ async function handleFindPeopleSelect(person) {
       .filter(Boolean)
       .join("\n\n");
 
-    await sendTextToChat(person, messageText);
+    await sendTextToChat(person, messageText, {
+  clientMessageId: pending.clientMessageId,
+});
 
     // Resolve only after the Messenger server acknowledges the message.
     socialShareResolverRef.current = null;
