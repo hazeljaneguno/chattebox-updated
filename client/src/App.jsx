@@ -167,7 +167,6 @@ export default function App() {
   const [messageRequests, setMessageRequests] = useState([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [showMessageRequests, setShowMessageRequests] = useState(false);
-const [showChatDetails, setShowChatDetails] = useState(false);
   const [detailsStartPage, setDetailsStartPage] = useState("home");
 const [messageJump, setMessageJump] = useState(null);
   // =========================
@@ -189,8 +188,6 @@ const [messageJump, setMessageJump] = useState(null);
 
   const [socket, setSocket] = useState(null);
 
-  const [socialDestination, setSocialDestination] = useState(null);
-  const [socialWebOpen, setSocialWebOpen] = useState(false);
   const [chatFilter, setChatFilter] = useState("all");
   const [missedCalls, setMissedCalls] = useState([]);
 
@@ -275,6 +272,8 @@ const [messageJump, setMessageJump] = useState(null);
   const handledCallActionsRef = useRef(new Set());
 
 const [callMessageNotifications, setCallMessageNotifications] = useState({});  
+const [socialDestination, setSocialDestination] = useState(null);
+const [socialWebOpen, setSocialWebOpen] = useState(false);
 const [pendingSocialShare, setPendingSocialShare] = useState(null);
 const socialShareResolverRef = useRef(null);
   // =========================
