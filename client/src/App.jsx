@@ -275,8 +275,6 @@ const [messageJump, setMessageJump] = useState(null);
   const handledCallActionsRef = useRef(new Set());
 
 const [callMessageNotifications, setCallMessageNotifications] = useState({});  
-const [socialDestination, setSocialDestination] = useState(null);
-const [socialWebOpen, setSocialWebOpen] = useState(false);
 const [pendingSocialShare, setPendingSocialShare] = useState(null);
 const socialShareResolverRef = useRef(null);
   // =========================
