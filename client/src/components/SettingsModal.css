@@ -1,24 +1,46 @@
+
+/* =========================================
+   FULL-PAGE SETTINGS LAYOUT
+========================================= */
+
 .chatterbox-settings {
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   height: 100%;
-  min-height: 0;
+  height: 100dvh;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
+  border: 0;
+  border-radius: 0;
   background: var(--surface, #fff);
   color: var(--text, #211d2f);
 }
 
+/* =========================================
+   SETTINGS HEADER
+========================================= */
+
 .settings-topbar.chat-details-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
   justify-content: flex-start;
   gap: 12px;
-  border-color: var(--border, #ded9eb);
+  min-height: 60px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border, #ded9eb);
+  background: var(--surface, #fff);
 }
 
 .settings-topbar h2 {
   margin: 0;
   font-size: 20px;
+  font-weight: 700;
 }
 
 .chatterbox-settings button {
@@ -32,17 +54,27 @@
   cursor: default;
 }
 
-.settings-profile button {
-  min-height: 44px;
-  border-radius: 12px;
-  background: var(--surface-secondary, #f1edf8);
-}
+/* =========================================
+   SETTINGS SCROLL AREA
+========================================= */
 
 .settings-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px max(18px, calc((100% - 560px) / 2)) max(24px, env(safe-area-inset-bottom));
+  scrollbar-gutter: stable;
+  padding:
+    16px
+    max(18px, calc((100% - 560px) / 2))
+    max(24px, env(safe-area-inset-bottom));
 }
+
+/* =========================================
+   PROFILE SECTION
+========================================= */
 
 .settings-profile {
   display: grid;
@@ -87,9 +119,16 @@
 }
 
 .settings-profile button {
+  min-height: 44px;
   margin-top: 4px;
   padding: 0 16px;
+  border-radius: 12px;
+  background: var(--surface-secondary, #f1edf8);
 }
+
+/* =========================================
+   SETTINGS GROUPS
+========================================= */
 
 .settings-group {
   display: grid;
@@ -103,17 +142,27 @@
   font-weight: 650;
 }
 
+.settings-group + .settings-group {
+  padding-top: 14px;
+  border-top: 1px solid var(--border, #ded9eb);
+}
+
+/* =========================================
+   SETTINGS ROWS
+========================================= */
+
 .chatterbox-settings .settings-row {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  box-sizing: border-box;
   min-height: 60px;
+  box-sizing: border-box;
   padding: 8px;
   border-radius: 14px;
   background: transparent;
   text-align: left;
+  font-size: var(--navigation-row-size, 1rem);
 }
 
 .chatterbox-settings button.settings-row:hover:not(:disabled) {
@@ -142,7 +191,12 @@
   font-weight: 600;
 }
 
+/* =========================================
+   SETTINGS TOGGLE
+========================================= */
+
 .settings-toggle {
+  position: relative;
   width: 40px;
   height: 23px;
   flex: 0 0 auto;
@@ -150,15 +204,20 @@
   box-sizing: border-box;
   border-radius: 999px;
   background: var(--muted, #6d667e);
+  transition: background 0.2s ease;
 }
 
 .settings-toggle::before {
+  position: absolute;
+  top: 3px;
+  left: 3px;
   display: block;
   width: 17px;
   height: 17px;
   border-radius: 50%;
   background: #fff;
   content: "";
+  transition: transform 0.2s ease;
 }
 
 .settings-row[aria-checked="true"] .settings-toggle {
@@ -169,11 +228,9 @@
   transform: translateX(17px);
 }
 
-@media (max-width: 600px) {
-  .settings-topbar.chat-details-topbar {
-    padding-top: max(10px, env(safe-area-inset-top));
-  }
-}
+/* =========================================
+   PROFILE PHOTO PICKER
+========================================= */
 
 .settings-avatar-picker {
   position: relative;
@@ -186,29 +243,27 @@
   display: grid;
   place-items: center;
   width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 2px solid var(--surface, #fff);
   border-radius: 50%;
 }
 
+/* =========================================
+   NAVIGATION FONT SIZE
+========================================= */
+
 .app-shell {
   --navigation-row-size: 1rem;
 }
 
-.chatterbox-settings .settings-row,
 .chatterbox-sidebar .sidebar-page-row {
   font-size: var(--navigation-row-size, 1rem);
 }
 
-.settings-scroll {
-  min-height: 0;
-  scrollbar-gutter: stable;
-}
-
-.settings-group + .settings-group {
-  padding-top: 14px;
-  border-top: 1px solid var(--border, #ded9eb);
-}
+/* =========================================
+   EMBEDDED CHAT REQUEST SCREEN
+========================================= */
 
 .chatterbox-settings .chat-request-row {
   font-size: var(--navigation-row-size);
@@ -246,4 +301,27 @@
 
 .chatterbox-settings .chat-screen-embedded .chat-request-buttons button:last-child {
   color: #101318;
+}
+
+/* =========================================
+   MOBILE SETTINGS
+========================================= */
+
+@media (max-width: 600px) {
+  .settings-topbar.chat-details-topbar {
+    min-height: 56px;
+    padding:
+      max(10px, env(safe-area-inset-top))
+      16px
+      10px;
+  }
+
+  .settings-scroll {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .settings-profile {
+    padding-top: 18px;
+  }
 }
