@@ -1,8 +1,3 @@
-.app-shell.settings-open > .chat-sidebar-panel,
-.app-shell.settings-open > .chat-panel {
-  display: none;
-}
-
 .chatterbox-settings {
   grid-column: 1 / -1;
   display: grid;
@@ -251,64 +246,4 @@
 
 .chatterbox-settings .chat-screen-embedded .chat-request-buttons button:last-child {
   color: #101318;
-}
-
-/* Full-screen Messenger Settings */
-
-.chatterbox-settings-page {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  width: 100%;
-  height: 100%;
-  height: 100dvh;
-  display: flex;
-  overflow: hidden;
-  background: var(--chat-background, #201e2e);
-}
-
-.chatterbox-settings-page .chatterbox-settings {
-  position: relative;
-  inset: auto;
-  width: 100%;
-  max-width: none;
-  height: 100%;
-  height: 100dvh;
-  min-height: 0;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--chat-background, #201e2e);
-}
-
-.chatterbox-settings-page .settings-topbar {
-  flex: 0 0 auto;
-  width: 100%;
-  min-height: 64px;
-}
-
-.chatterbox-settings-page .settings-scroll {
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-bottom: 40px;
-}
-
-.chatterbox-settings-page .settings-group,
-.chatterbox-settings-page .settings-profile {
-  width: min(100% - 32px, 720px);
-  margin-left: auto;
-  margin-right: auto;
-}
-
-@media (max-width: 600px) {
-  .chatterbox-settings-page .settings-group,
-  .chatterbox-settings-page .settings-profile {
-    width: calc(100% - 28px);
-  }
 }
