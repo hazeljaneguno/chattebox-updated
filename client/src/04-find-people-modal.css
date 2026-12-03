@@ -728,7 +728,9 @@
   }
 }
 
-/* Full-page Create Group */
+/* =====================================================
+   21 - FULL-PAGE CREATE GROUP
+===================================================== */
 
 .create-group-page {
   position: fixed;
@@ -757,8 +759,8 @@
 
 .create-group-header {
   display: flex;
-  flex: 0 0 auto;
   align-items: center;
+  flex: 0 0 auto;
   gap: 14px;
   min-height: 76px;
   padding: 12px 24px;
@@ -768,14 +770,19 @@
 .create-group-back {
   display: grid;
   place-items: center;
+  flex: 0 0 44px;
   width: 44px;
   height: 44px;
-  flex: 0 0 auto;
+  padding: 0;
   border: 1px solid var(--border, #393447);
   border-radius: 12px;
   background: var(--surface-secondary, #292638);
   color: inherit;
   cursor: pointer;
+}
+
+.create-group-back:hover:not(:disabled) {
+  background: var(--hover, #353047);
 }
 
 .create-group-eyebrow {
@@ -787,16 +794,17 @@
 
 .create-group-header h1 {
   margin: 3px 0 0;
-  font-size: 24px;
-  font-weight: 750;
+  font: 800 24px 'Manrope', sans-serif;
 }
 
 .create-group-scroll {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
 }
 
 .create-group-content {
@@ -810,6 +818,7 @@
   gap: 9px;
   margin-bottom: 22px;
   color: var(--text, #ffffff);
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -827,9 +836,14 @@
   font: inherit;
 }
 
+.create-group-field input::placeholder {
+  color: var(--muted, #aaa4b8);
+}
+
 .create-group-field input:focus,
 .create-group-field select:focus {
   border-color: var(--primary, #a18aff);
+  box-shadow: 0 0 0 3px rgba(161, 138, 255, 0.12);
 }
 
 .create-group-section-heading {
@@ -839,23 +853,43 @@
 .create-group-section-heading h2 {
   margin: 0 0 6px;
   font-size: 19px;
+  font-weight: 750;
 }
 
 .create-group-section-heading p {
   margin: 0;
   color: var(--muted, #aaa4b8);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.6;
 }
+
+/* Search */
 
 .create-group-search {
   box-sizing: border-box;
   width: 100%;
   min-height: 52px;
   margin-bottom: 16px;
+  background: var(--surface-secondary, #292638);
+  border: 1px solid var(--border, #494456);
+  border-radius: 13px;
 }
+
+.create-group-search input {
+  min-width: 0;
+  color: var(--text, #ffffff);
+  background: transparent;
+}
+
+.create-group-search input::placeholder {
+  color: var(--muted, #aaa4b8);
+}
+
+/* Member list */
 
 .create-group-people {
   display: grid;
+  min-width: 0;
 }
 
 .create-group-person {
@@ -865,7 +899,9 @@
   min-height: 78px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border, #393447);
+  color: var(--text, #ffffff);
   cursor: pointer;
+  transition: background 0.2s;
 }
 
 .create-group-person:hover {
@@ -873,13 +909,16 @@
 }
 
 .create-group-person input {
+  flex: 0 0 18px;
   width: 18px;
   height: 18px;
   accent-color: var(--primary, #a18aff);
+  cursor: pointer;
 }
 
 .create-group-person-copy {
   display: grid;
+  flex: 1;
   min-width: 0;
   gap: 4px;
 }
@@ -891,9 +930,17 @@
   white-space: nowrap;
 }
 
+.create-group-person-copy strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .create-group-person-copy small {
   color: var(--muted, #aaa4b8);
+  font-size: 11px;
 }
+
+/* Empty search */
 
 .create-group-empty {
   display: grid;
@@ -907,6 +954,8 @@
 .create-group-empty strong {
   color: var(--text, #ffffff);
 }
+
+/* Bottom action area */
 
 .create-group-footer {
   display: flex;
@@ -922,18 +971,31 @@
 
 .create-group-selection-count {
   color: var(--muted, #aaa4b8);
-  font-size: 14px;
+  font-size: 13px;
 }
 
-.create-group-submit {
+.create-group-footer .create-group-submit {
   width: 100%;
   min-height: 50px;
+  margin-top: 0;
   justify-content: center;
 }
 
+.create-group-footer .create-group-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Responsive */
+
 @media (max-width: 600px) {
   .create-group-header {
+    min-height: 68px;
     padding: 10px 16px;
+  }
+
+  .create-group-header h1 {
+    font-size: 21px;
   }
 
   .create-group-content {
@@ -944,8 +1006,15 @@
   .create-group-footer {
     width: calc(100% - 32px);
   }
+}
 
-  .create-group-header h1 {
-    font-size: 21px;
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  .create-group-page *,
+  .create-group-page *::before,
+  .create-group-page *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }
