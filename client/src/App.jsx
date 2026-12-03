@@ -191,16 +191,17 @@ const [messageJump, setMessageJump] = useState(null);
   const [chatFilter, setChatFilter] = useState("all");
   const [missedCalls, setMissedCalls] = useState([]);
 
-  // =========================
-  // 5. GROUP STATE
-  // =========================
+// =========================
+// 5. GROUP STATE
+// =========================
 
-  const [groups, setGroups] = useState([]);
-  const [showCreateGroup, setShowCreateGroup] = useState(false);
+const [groups, setGroups] = useState([]);
+const [showCreateGroup, setShowCreateGroup] = useState(false);
 
-  const [groupName, setGroupName] = useState("");
-  const [selectedMemberIds, setSelectedMemberIds] = useState([]);
-  const [savingGroup, setSavingGroup] = useState(false);
+const [groupName, setGroupName] = useState("");
+const [selectedMemberIds, setSelectedMemberIds] = useState([]);
+const [savingGroup, setSavingGroup] = useState(false);
+const [memberAddPolicy, setMemberAddPolicy] = useState("admins");
 
   // =========================
   // 6. MESSAGE COMPOSER STATE
@@ -276,7 +277,6 @@ const [socialDestination, setSocialDestination] = useState(null);
 const [socialWebOpen, setSocialWebOpen] = useState(false);
 const [pendingSocialShare, setPendingSocialShare] = useState(null);
 const socialShareResolverRef = useRef(null);
-const [memberAddPolicy, setMemberAddPolicy] = useState("admins");
   // =========================
   // 11. ACTIVE CHAT
   // =========================
