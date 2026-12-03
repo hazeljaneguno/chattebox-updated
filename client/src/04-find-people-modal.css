@@ -727,3 +727,225 @@
     transform: translateX(-50%);
   }
 }
+
+/* Full-page Create Group */
+
+.create-group-page {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--chat-background, #201e2e);
+  color: var(--text, #ffffff);
+}
+
+.create-group-form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  background: var(--chat-background, #201e2e);
+}
+
+.create-group-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 76px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border, #393447);
+}
+
+.create-group-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border: 1px solid var(--border, #393447);
+  border-radius: 12px;
+  background: var(--surface-secondary, #292638);
+  color: inherit;
+  cursor: pointer;
+}
+
+.create-group-eyebrow {
+  color: var(--muted, #aaa4b8);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.create-group-header h1 {
+  margin: 3px 0 0;
+  font-size: 24px;
+  font-weight: 750;
+}
+
+.create-group-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.create-group-content {
+  width: min(100% - 40px, 680px);
+  margin: 0 auto;
+  padding: 30px 0;
+}
+
+.create-group-field {
+  display: grid;
+  gap: 9px;
+  margin-bottom: 22px;
+  color: var(--text, #ffffff);
+  font-weight: 600;
+}
+
+.create-group-field input,
+.create-group-field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border, #494456);
+  border-radius: 12px;
+  outline: none;
+  background: var(--surface-secondary, #292638);
+  color: var(--text, #ffffff);
+  font: inherit;
+}
+
+.create-group-field input:focus,
+.create-group-field select:focus {
+  border-color: var(--primary, #a18aff);
+}
+
+.create-group-section-heading {
+  margin: 32px 0 18px;
+}
+
+.create-group-section-heading h2 {
+  margin: 0 0 6px;
+  font-size: 19px;
+}
+
+.create-group-section-heading p {
+  margin: 0;
+  color: var(--muted, #aaa4b8);
+  font-size: 14px;
+}
+
+.create-group-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  margin-bottom: 16px;
+}
+
+.create-group-people {
+  display: grid;
+}
+
+.create-group-person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 78px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border, #393447);
+  cursor: pointer;
+}
+
+.create-group-person:hover {
+  background: var(--hover, #292638);
+}
+
+.create-group-person input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary, #a18aff);
+}
+
+.create-group-person-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.create-group-person-copy strong,
+.create-group-person-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.create-group-person-copy small {
+  color: var(--muted, #aaa4b8);
+}
+
+.create-group-empty {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 45px 16px;
+  color: var(--muted, #aaa4b8);
+  text-align: center;
+}
+
+.create-group-empty strong {
+  color: var(--text, #ffffff);
+}
+
+.create-group-footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 14px;
+  width: min(100% - 40px, 680px);
+  margin: 0 auto;
+  padding: 16px 0 max(20px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border, #393447);
+  background: var(--chat-background, #201e2e);
+}
+
+.create-group-selection-count {
+  color: var(--muted, #aaa4b8);
+  font-size: 14px;
+}
+
+.create-group-submit {
+  width: 100%;
+  min-height: 50px;
+  justify-content: center;
+}
+
+@media (max-width: 600px) {
+  .create-group-header {
+    padding: 10px 16px;
+  }
+
+  .create-group-content {
+    width: calc(100% - 32px);
+    padding-top: 22px;
+  }
+
+  .create-group-footer {
+    width: calc(100% - 32px);
+  }
+
+  .create-group-header h1 {
+    font-size: 21px;
+  }
+}
