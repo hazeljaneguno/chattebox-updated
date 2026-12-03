@@ -16,7 +16,10 @@ export default function CreateGroupModal({
   setSelectedMemberIds,
   savingGroup,
   handleCreateGroup,
+  memberAddPolicy,
+  setMemberAddPolicy,
 }) {
+
   if (!open) return null;
 
   const availablePeople = searchResults.filter(
@@ -59,17 +62,20 @@ export default function CreateGroupModal({
               />
             </label>
 
-            <label className="create-group-field">
-              <span>Who can add members?</span>
-              <select
-                name="memberAddPolicy"
-                defaultValue="admins"
-                disabled={savingGroup}
-              >
-                <option value="admins">Admins only</option>
-                <option value="members">Anyone in the group</option>
-              </select>
-            </label>
+
+<label className="create-group-field">
+  <span>Who can add members?</span>
+  <select
+    name="memberAddPolicy"
+    value={memberAddPolicy}
+    onChange={(event) => setMemberAddPolicy(event.target.value)}
+    disabled={savingGroup}
+  >
+    <option value="admins">Admins only</option>
+    <option value="members">Anyone in the group</option>
+  </select>
+</label>
+
 
             <div className="create-group-section-heading">
               <h2>Choose people</h2>

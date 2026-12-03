@@ -3708,6 +3708,8 @@ onAction={async (action, payload) => {
         setSelectedMemberIds={setSelectedMemberIds}
         savingGroup={savingGroup}
         handleCreateGroup={handleCreateGroup}
+         memberAddPolicy={memberAddPolicy}
+  setMemberAddPolicy={setMemberAddPolicy}
       />
 
       </div>
