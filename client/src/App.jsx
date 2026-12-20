@@ -167,6 +167,7 @@ export default function App() {
   const [messageRequests, setMessageRequests] = useState([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [showMessageRequests, setShowMessageRequests] = useState(false);
+  const [showChatDetails, setShowChatDetails] = useState(false);
   const [detailsStartPage, setDetailsStartPage] = useState("home");
 const [messageJump, setMessageJump] = useState(null);
   // =========================
@@ -2496,6 +2497,7 @@ useEffect(() => {
       unread: 0,
     });
 
+    setShowChatDetails(false);
     setActiveId(person.id);
     activeIdRef.current = person.id;
 
@@ -2984,6 +2986,7 @@ async function handleLogout() {
   setUser(null);
   setChats([]);
   setGroups([]);
+  setShowChatDetails(false);
   setActiveId("");
   setConnectedPresenceIds(new Set());
 
