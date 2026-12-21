@@ -365,6 +365,8 @@ export const api = {
      PRIVATE MESSAGES
   ======================================= */
 
+  privateCalls: (userId) => request(`/api/messages/${encodeURIComponent(userId)}/calls`),
+
   messages: (userId) =>
     request(
       `/api/messages/${encodeURIComponent(userId)}`

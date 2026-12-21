@@ -1,3 +1,4 @@
+import { api } from "../api.js";
 import { useMessageExtras } from "./messageExtras.js";
 
 import { useEffect, useState } from "react";
@@ -78,6 +79,7 @@ function ActiveConversationBody({
   activeGroupCall = null,
   ongoingGroupCall = null,
   onJoinGroupCall,
+  onCallBack,
 }) {
   const [forwardMessage, setForwardMessage] = useState(null);
   const conversationPhotos = pendingPhotos?.filter((photo) =>
@@ -102,8 +104,28 @@ function ActiveConversationBody({
   ]);
 
   const [extras,updateExtra] = useMessageExtras(activeChat.id ?? activeChat._id);
+  const [privateCalls, setPrivateCalls] = useState([]);
+  const peerId = activeChat.id ?? activeChat._id;
+  const groupChat = activeChat.isGroup === true || activeChat.type === "group";
+  useEffect(() => {
+    if (groupChat || !peerId) return;
+    let cancelled = false, busy = false;
+    const refresh = async () => {
+      if (busy || cancelled) return;
+      busy = true;
+      try {
+        const result = await api.privateCalls(peerId);
+        if (!cancelled && Array.isArray(result.calls)) setPrivateCalls(result.calls);
+      } catch (error) {
+        if (!cancelled) console.warn("Call history unavailable", error.message);
+      } finally { busy = false; }
+    };
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [peerId, groupChat]);
   const messages = (
-  Array.isArray(activeChat.messages) ? activeChat.messages : []
+  [...(Array.isArray(activeChat.messages) ? activeChat.messages : []), ...(groupChat ? [] : privateCalls)].sort((a,b) => new Date(a?.createdAt || 0) - new Date(b?.createdAt || 0))
 ).filter(message => message && typeof message === "object").map((message) => ({
   ...message,
   ...extras[String(message.id ?? message._id)],
@@ -262,6 +284,7 @@ function react(message, emoji) {
         setMentionSuccessToast={setMentionSuccessToast}
         activeGroupCall={visibleGroupCall}
         onJoinGroupCall={onJoinGroupCall}
+        onCallBack={onCallBack}
       />
 
       <div

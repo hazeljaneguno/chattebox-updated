@@ -298,6 +298,7 @@ export default function MessageList({
   deleteMessage,
   activeGroupCall = null,
   onJoinGroupCall,
+  onCallBack,
   onMessageAction,
   onAddGroupMembers,
   onReact,
@@ -809,6 +810,19 @@ function getSenderDisplayName(message) {
                 </div>
               </Fragment>
             );
+          }
+
+          // Private call records are independent of group join state.
+          if (message.type === "call" && !isGroup) {
+            const status = getCallStatus(message);
+            const audio = ["audio", "voice"].includes(message.callType);
+            const kind = audio ? "Voice" : "Video";
+            const ongoing = status === "accepted";
+            const ringing = status === "ringing";
+            const title = ongoing ? `Ongoing ${kind.toLowerCase()} call` : ringing ? `${kind} call · Ringing` : status === "missed" ? `Missed ${kind.toLowerCase()} call` : ["declined", "rejected"].includes(status) ? `${kind} call declined` : status === "cancelled" ? `${kind} call cancelled` : `${kind} call ended`;
+            const duration = formatDuration(message.answeredAt, message.endedAt);
+            const Icon = audio ? (ongoing || ringing ? Phone : PhoneOff) : (ongoing || ringing ? Video : VideoOff);
+            return <Fragment key={messageId}>{separator}<div className="message-call-event-row"><section className={`message-group-call ${ongoing || ringing ? "is-active" : "is-ended"}`}><div className="message-group-call-heading"><div className="message-group-call-icon"><Icon size={22}/></div><div className="message-group-call-text"><strong>{title}</strong><p>{ongoing ? "Call in progress" : ringing ? "Waiting for answer" : duration || formatDateTime(message.endedAt || message.createdAt)}</p></div></div>{!ongoing && !ringing && onCallBack && <button type="button" className="message-group-call-join" onClick={() => onCallBack(audio ? "audio" : "video")}>Call again</button>}</section></div></Fragment>;
           }
 
           // Render saved call history.

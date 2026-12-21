@@ -3510,6 +3510,7 @@ onAction={async (action, payload) => {
   mentionSuccessToast={mentionSuccessToast}
   setMentionSuccessToast={setMentionSuccessToast}
 
+  onCallBack={(type) => handleStartCall(activeChat, type)}
   activeGroupCall={activeGroupCall}
   ongoingGroupCall={ongoingGroupCall}
 
