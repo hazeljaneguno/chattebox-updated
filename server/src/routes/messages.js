@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { loadReceiptReaders, messageReceipts } from "../utils/messageReceipts.js";
 import mongoose from "mongoose";
+import Call from "../models/Call.js";
 import Message from "../models/Message.js";
 import User from "../models/User.js";
 import Conversation from "../models/Conversation.js";
@@ -11,6 +12,30 @@ const router = Router();
 export function conversationKey(userA, userB) {
   return [String(userA), String(userB)].sort().join(":");
 }
+// Read only calls between the authenticated user and the selected peer.
+router.get("/:userId/calls", requireAuth, async (req, res, next) => {
+  try {
+    const me = req.user._id;
+    const peer = req.params.userId;
+    if (!mongoose.isValidObjectId(peer) || String(me) === peer)
+      return res.status(400).json({ message: "Invalid conversation." });
+    const conversation = await Conversation.findOne({ conversationKey: conversationKey(me, peer) });
+    if (["blocked", "rejected"].includes(conversation?.status))
+      return res.status(403).json({ message: "Conversation unavailable." });
+    const calls = await Call.find({ $or: [{ caller: me, receiver: peer }, { caller: peer, receiver: me }] })
+      .select("_id callId caller receiver callType status startedAt answeredAt endedAt expiresAt createdAt duration")
+      .sort({ createdAt: -1, _id: -1 }).limit(500).lean();
+    res.set("Cache-Control", "no-store");
+    res.json({ calls: calls.map(c => ({
+      id: `private-call-${c._id}`, callId: c.callId || String(c._id), type: "call",
+      senderId: String(c.caller), recipientId: String(c.receiver), callType: c.callType,
+      status: c.status === "ringing" && c.expiresAt && new Date(c.expiresAt) <= new Date() ? "missed" : c.status,
+      startedAt: c.startedAt, answeredAt: c.answeredAt, endedAt: c.endedAt,
+      createdAt: c.createdAt, duration: c.duration,
+    })) });
+  } catch (error) { next(error); }
+});
+
 router.get("/:userId", requireAuth, async (req, res) => {
   try {
     const { userId } = req.params;
