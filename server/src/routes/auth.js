@@ -31,6 +31,7 @@ function publicUser(user) {
     id: user._id.toString(),
     username: user.username,
     profilePicture: user.profilePicture || "",
+    coverPhoto: user.coverPhoto || "",
     email: user.email,
     role: user.role || "member",
     theme: user.theme || "light",

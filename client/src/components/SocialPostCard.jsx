@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   MessageCircle,
   Send,
@@ -25,6 +25,24 @@ export default function SocialPostCard({
   onShareToMessenger,
 }) {
   const commentsId = useId();
+  const [viewer, setViewer] = useState(null);
+  const dialog = useRef(null);
+  const touch = useRef(null);
+  const media = (Array.isArray(post.mediaItems) && post.mediaItems.length ? post.mediaItems : post.media ? [post.media] : []).filter(item => item?.url);
+  const move = delta => setViewer(i => i === null ? null : Math.max(0, Math.min(media.length - 1, i + delta)));
+  useEffect(() => {
+    if (viewer === null) return;
+    const el = dialog.current;
+    if (!el.open) el.showModal();
+    const fit = () => el.style.setProperty('--viewer-height', `${window.visualViewport?.height ?? window.innerHeight}px`);
+    fit(); window.visualViewport?.addEventListener('resize', fit);
+    return () => window.visualViewport?.removeEventListener('resize', fit);
+  }, [viewer]);
+  function openViewer(index) {
+    setViewer(index);
+    if (!thread) void run(() => loadComments());
+  }
+
   const [thread, setThread] = useState(null);
   const [draft, setDraft] = useState("");
   const [replyTarget, setReplyTarget] = useState(null);
@@ -206,6 +224,83 @@ async function saveShare() {
 
   onShareSaved(saved);
 }
+  const commentPanel = thread && (
+        <section id={commentsId} className="discover-comment-thread" aria-label="Comments">
+          <div className="cb-comment-scroll">
+          {!thread.comments.length && <p className="discover-comment-empty">No comments yet.</p>}
+          <ul className="discover-comments">
+            {thread.comments.map((comment) => (
+              <li className="discover-comment" key={comment.id}>
+                <Avatar name={comment.author.username} photo={comment.author.profilePicture} />
+                <div className="discover-comment-content">
+                  <div className="discover-comment-bubble">
+                    <strong>{comment.author.username}</strong>
+                    {comment.replyTo && (
+                      <blockquote className="discover-comment-quote">
+                        <strong>{comment.replyTo.name ? `Reply to ${comment.replyTo.name}` : "Original comment unavailable"}</strong>
+                        {comment.replyTo.text && <p>{comment.replyTo.text}</p>}
+                      </blockquote>
+                    )}
+                    <p>{comment.text}</p>
+                  </div>
+                  <div className="discover-comment-meta">
+                    <time dateTime={comment.date}>{formatChatDate(comment.date)}</time>
+                    <button type="button" disabled={busy} onClick={() => {
+                      setReplyTarget(comment);
+                      composer.current?.focus();
+                    }}>Reply</button>
+                    {comment.mine && <button type="button" disabled={busy} onClick={() => run(async () => {
+                      await api.updateSocialDiscovery(`${path}/comments/${encodeURIComponent(comment.id)}`, "DELETE");
+                      await Promise.all([loadComments(), onChanged()]);
+                    })}>Delete</button>}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {thread.next && <button type="button" disabled={busy}
+            onClick={() => run(() => loadComments(thread.next))}>Load older comments</button>}
+          </div>
+          {replyTarget && (
+            <div className="discover-reply-target">
+              <span>Replying to <strong>{replyTarget.author.username}</strong></span>
+              <button type="button" disabled={busy} onClick={() => setReplyTarget(null)}>Cancel reply</button>
+            </div>
+          )}
+          {emojiOpen && (
+            <div className="discover-comment-emojis" role="group" aria-label="Choose an emoji">
+              {commentEmojis.map((emoji) => (
+                <button key={emoji} type="button" disabled={busy} onClick={() => insertEmoji(emoji)}>{emoji}</button>
+              ))}
+            </div>
+          )}
+          <form className="discover-comment-composer discover-comment-composer-with-emoji" onSubmit={(event) => {
+            event.preventDefault();
+            if (!draft.trim()) return;
+            void run(async () => {
+              const endpoint = replyTarget
+                ? `${path}/comments/${encodeURIComponent(replyTarget.id)}/replies`
+                : `${path}/comments`;
+              await api.updateSocialDiscovery(endpoint, "POST", { text: draft.trim() });
+              setDraft("");
+              setReplyTarget(null);
+              setEmojiOpen(false);
+              await Promise.all([loadComments(), onChanged()]);
+            });
+          }}>
+            <button type="button" aria-label="Choose an emoji" aria-expanded={emojiOpen}
+              disabled={busy} onClick={() => setEmojiOpen(!emojiOpen)}>
+              <Smile size={17} aria-hidden="true" />
+            </button>
+            <textarea ref={composer} aria-label={replyTarget ? "Write a reply" : "Write a comment"}
+              placeholder={replyTarget ? "Write a reply…" : "Write a comment…"} maxLength={500} rows={2}
+              value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy} />
+            <button type="submit" aria-label={replyTarget ? "Send reply" : "Send comment"} disabled={busy || !draft.trim()}>
+              <Send size={17} aria-hidden="true" />
+            </button>
+          </form>
+        </section>
+      );
   return (
     <article className="discover-post">
 <div className="discover-account">
@@ -234,12 +329,12 @@ async function saveShare() {
 </div>
       {post.page?.name && <small>{post.page.name}</small>}
       {post.text && <p>{post.text}</p>}
-      {mediaUrl && post.media.kind === "image" && (
-        <img className="discover-post-media" src={mediaUrl} alt={`Photo by ${post.author.username}`} loading="lazy" />
-      )}
-      {mediaUrl && post.media.kind === "video" && (
-        <video className="discover-post-media" src={mediaUrl} controls playsInline preload="metadata" />
-      )}
+      {media.length > 0 && <div className="cb-photo-grid" data-count={Math.min(media.length, 4)}>
+        {media.slice(0, 4).map((item, i) => <button type="button" key={i} onClick={() => openViewer(i)} aria-label={`Open media ${i + 1}`}>
+          {item.kind === 'video' ? <video src={new URL(item.url, API_URL).href} preload="metadata" muted /> : <img src={new URL(item.url, API_URL).href} alt={`Photo ${i + 1}`} loading="lazy" />}
+          {i === 3 && media.length > 4 && <span>+{media.length - 4}</span>}
+        </button>)}
+      </div>}
       <div className="discover-post-actions">
         <button type="button" aria-pressed={isLiked} disabled={busy || !counts}
           onClick={() => run(async () => {
@@ -333,81 +428,18 @@ async function saveShare() {
 )}
 
       {error && <p role="alert">{error}</p>}
-      {thread && (
-        <section id={commentsId} className="discover-comment-thread" aria-label="Comments">
-          {!thread.comments.length && <p className="discover-comment-empty">No comments yet.</p>}
-          <ul className="discover-comments">
-            {thread.comments.map((comment) => (
-              <li className="discover-comment" key={comment.id}>
-                <Avatar name={comment.author.username} photo={comment.author.profilePicture} />
-                <div className="discover-comment-content">
-                  <div className="discover-comment-bubble">
-                    <strong>{comment.author.username}</strong>
-                    {comment.replyTo && (
-                      <blockquote className="discover-comment-quote">
-                        <strong>{comment.replyTo.name ? `Reply to ${comment.replyTo.name}` : "Original comment unavailable"}</strong>
-                        {comment.replyTo.text && <p>{comment.replyTo.text}</p>}
-                      </blockquote>
-                    )}
-                    <p>{comment.text}</p>
-                  </div>
-                  <div className="discover-comment-meta">
-                    <time dateTime={comment.date}>{formatChatDate(comment.date)}</time>
-                    <button type="button" disabled={busy} onClick={() => {
-                      setReplyTarget(comment);
-                      composer.current?.focus();
-                    }}>Reply</button>
-                    {comment.mine && <button type="button" disabled={busy} onClick={() => run(async () => {
-                      await api.updateSocialDiscovery(`${path}/comments/${encodeURIComponent(comment.id)}`, "DELETE");
-                      await Promise.all([loadComments(), onChanged()]);
-                    })}>Delete</button>}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {thread.next && <button type="button" disabled={busy}
-            onClick={() => run(() => loadComments(thread.next))}>Load older comments</button>}
-          {replyTarget && (
-            <div className="discover-reply-target">
-              <span>Replying to <strong>{replyTarget.author.username}</strong></span>
-              <button type="button" disabled={busy} onClick={() => setReplyTarget(null)}>Cancel reply</button>
-            </div>
-          )}
-          {emojiOpen && (
-            <div className="discover-comment-emojis" role="group" aria-label="Choose an emoji">
-              {commentEmojis.map((emoji) => (
-                <button key={emoji} type="button" disabled={busy} onClick={() => insertEmoji(emoji)}>{emoji}</button>
-              ))}
-            </div>
-          )}
-          <form className="discover-comment-composer discover-comment-composer-with-emoji" onSubmit={(event) => {
-            event.preventDefault();
-            if (!draft.trim()) return;
-            void run(async () => {
-              const endpoint = replyTarget
-                ? `${path}/comments/${encodeURIComponent(replyTarget.id)}/replies`
-                : `${path}/comments`;
-              await api.updateSocialDiscovery(endpoint, "POST", { text: draft.trim() });
-              setDraft("");
-              setReplyTarget(null);
-              setEmojiOpen(false);
-              await Promise.all([loadComments(), onChanged()]);
-            });
-          }}>
-            <button type="button" aria-label="Choose an emoji" aria-expanded={emojiOpen}
-              disabled={busy} onClick={() => setEmojiOpen(!emojiOpen)}>
-              <Smile size={17} aria-hidden="true" />
-            </button>
-            <textarea ref={composer} aria-label={replyTarget ? "Write a reply" : "Write a comment"}
-              placeholder={replyTarget ? "Write a reply…" : "Write a comment…"} maxLength={500} rows={2}
-              value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy} />
-            <button type="submit" aria-label={replyTarget ? "Send reply" : "Send comment"} disabled={busy || !draft.trim()}>
-              <Send size={17} aria-hidden="true" />
-            </button>
-          </form>
-        </section>
-      )}
+      {viewer === null && commentPanel}
+      {viewer !== null && <dialog ref={dialog} className="cb-post-viewer" onCancel={e => { e.preventDefault(); setViewer(null); }} onKeyDown={e => { if (e.target.matches('input,textarea')) return; if(e.key === 'ArrowLeft') move(-1); if(e.key === 'ArrowRight') move(1); }}>
+        <header><button type="button" onClick={() => setViewer(null)} aria-label="Back">←</button><strong>{post.author.username}'s post</strong><span>{viewer + 1}/{media.length}</span></header>
+        <div className="cb-viewer-body">
+          <div className="cb-viewer-media" onTouchStart={e => { touch.current = [e.touches[0].clientX,e.touches[0].clientY]; }} onTouchEnd={e => { if (!touch.current) return; const dx=e.changedTouches[0].clientX-touch.current[0], dy=e.changedTouches[0].clientY-touch.current[1]; touch.current=null; if(Math.abs(dx)>50 && Math.abs(dx)>Math.abs(dy)*1.4) move(dx<0?1:-1); }}>
+            {media[viewer]?.kind === 'video' ? <video key={viewer} controls playsInline src={new URL(media[viewer].url, API_URL).href}/> : media[viewer] && <img src={new URL(media[viewer].url, API_URL).href} alt={`Photo ${viewer+1}`}/>}
+            {viewer>0 && <button className="cb-prev" onClick={() => move(-1)} aria-label="Previous photo">‹</button>}
+            {viewer<media.length-1 && <button className="cb-next" onClick={() => move(1)} aria-label="Next photo">›</button>}
+          </div>
+          <aside className="cb-viewer-comments"><strong>Comments</strong>{post.text && <p>{post.text}</p>}{error && <p role="alert">{error}</p>}{commentPanel || <button onClick={() => run(() => loadComments())}>Load comments</button>}</aside>
+        </div>
+      </dialog>}
     </article>
   );
 }

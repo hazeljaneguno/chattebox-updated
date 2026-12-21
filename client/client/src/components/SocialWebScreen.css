@@ -1,0 +1,68 @@
+.social-web-chat-view:not([hidden]) {
+  display: contents;
+}
+
+.social-web-chat-view[hidden] {
+  display: none;
+}
+
+.app-shell.social-web-open {
+  display: block;
+  padding: 0;
+}
+
+.social-web-screen {
+  height: 100dvh;
+  width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--inbox-text, #edf0fa);
+  background: var(--inbox-bg, #111622);
+}
+
+.social-web-header {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) 16px 0;
+  background: var(--inbox-surface, #1c2029);
+  border-bottom: 1px solid var(--inbox-rule, #353b49);
+}
+
+.social-web-header-content {
+  max-width: 960px;
+  min-height: 64px;
+  margin-inline: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-block: 8px;
+}
+
+.social-web-header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: clamp(1.1rem, 4vw, 1.45rem);
+}
+
+.social-web-header button,
+.social-web-header a {
+  color: var(--inbox-accent, #aebaff);
+  font: inherit;
+  font-size: .875rem;
+}
+
+.social-web-header button {
+  min-height: 40px;
+  background: transparent;
+  border: 1px solid var(--inbox-rule, #353b49);
+  border-radius: 10px;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+
+.social-web-content {
+  box-sizing: border-box;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+}

@@ -1,3 +1,4 @@
+import storyRoutes from "./routes/stories.js";
 import { startCallMaintenance } from "./services/callMaintenance.js";
 import callActionRoutes from "./routes/callActions.js";
 import http from "node:http";
@@ -108,6 +109,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/call-actions", callActionRoutes);
 
 app.use("/api/users", userRoutes);
+app.use("/api/stories", storyRoutes);
+app.use("/api/social/discover/stories", storyRoutes);
 
 app.use("/api/groups", groupRoutes);
 

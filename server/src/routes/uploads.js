@@ -52,6 +52,7 @@ const upload = multer({
 
 router.post("/", requireAuth, receiveUpload);
 router.post("/profile-picture", requireAuth, receiveUpload);
+router.post("/cover-photo", requireAuth, receiveUpload);
 
 router.post("/groups/:groupId/profile-picture", requireAuth, receiveUpload);
 
@@ -79,8 +80,9 @@ function receiveUpload(req, res, next) {
     }
 
     const isProfilePicture = req.path === "/profile-picture";
+    const isCover = req.path === "/cover-photo";
     const { groupId } = req.params;
-    if ((isProfilePicture || groupId) && !isProfileImage(req.file)) {
+    if ((isProfilePicture || isCover || groupId) && !isProfileImage(req.file)) {
       return res.status(415).json({ message: "Choose a JPEG, PNG, or WebP photo." });
     }
 
@@ -107,6 +109,11 @@ function receiveUpload(req, res, next) {
         const actor = req.user.username || "A group member";
         await postGroupNotice(io, group, req.user, `${actor} changed the group photo.`);
         return res.status(201).json(update);
+      }
+      if (isCover) {
+        req.user.coverPhoto = `/uploads/${filename}`;
+        await req.user.save();
+        return res.status(201).json({coverPhoto:req.user.coverPhoto});
       }
       if (isProfilePicture) {
         req.user.profilePicture = `/uploads/${filename}`;

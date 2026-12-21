@@ -1,0 +1,148 @@
+
+/* =====================================
+   PROFESSIONAL DISCOVER SHARE MENU
+===================================== */
+
+.discover-share-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 14px;
+  margin-top: 12px;
+  background: var(--card-background, #fff);
+  border: 1px solid var(--border-color, #e5e9f0);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  animation: discoverShareIn .18s ease-out;
+}
+
+@keyframes discoverShareIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.discover-share-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background .18s ease,
+    border-color .18s ease,
+    transform .18s ease;
+}
+
+.discover-share-menu button:hover {
+  background: var(--hover-background, #f1f5fb);
+  border-color: var(--border-color, #e5e9f0);
+}
+
+.discover-share-menu button:active {
+  transform: scale(.985);
+}
+
+.discover-share-menu button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* Share to friends - primary action */
+
+.discover-share-menu button:first-child {
+  background: #1877e8;
+  color: #fff;
+}
+
+.discover-share-menu button:first-child:hover {
+  background: #1265ca;
+  border-color: transparent;
+}
+
+/* =====================================
+   INTERNAL SHARE CAPTION
+===================================== */
+
+.discover-share-caption {
+  display: block;
+  width: 100%;
+  min-height: 95px;
+  padding: 12px;
+  resize: vertical;
+  border: 1px solid var(--border-color, #e1e7ef);
+  border-radius: 11px;
+  outline: none;
+  background: var(--input-background, #f8fafc);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.discover-share-caption:focus {
+  border-color: #1877e8;
+  box-shadow: 0 0 0 3px rgba(24, 119, 232, .12);
+}
+
+.discover-share-caption-count {
+  display: block;
+  margin-top: 5px;
+  color: var(--secondary-text, #8993a3);
+  font-size: 11px;
+  text-align: right;
+}
+
+/* =====================================
+   SHARED POST LABEL
+===================================== */
+
+.discover-shared-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--secondary-text, #718096);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.discover-shared-caption {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* =====================================
+   MOBILE
+===================================== */
+
+@media (max-width: 600px) {
+  .discover-share-menu {
+    padding: 12px;
+    border-radius: 14px;
+  }
+
+  .discover-share-menu button {
+    min-height: 46px;
+  }
+}
+
+.cb-photo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}.cb-photo-grid[data-count="1"]{grid-template-columns:1fr}.cb-photo-grid button{position:relative;border:0;padding:0;overflow:hidden;background:#171717;min-width:0;cursor:pointer}.cb-photo-grid img,.cb-photo-grid video{display:block;width:100%;height:clamp(130px,25vw,260px);object-fit:cover}.cb-photo-grid span{position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:white;font-size:2rem}.cb-post-viewer{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:var(--viewer-height,100dvh);max-height:none;padding:0;border:0;background:var(--surface,#fff);color:var(--text,#222);overflow:hidden}.cb-post-viewer[open]{display:flex;flex-direction:column}.cb-post-viewer header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;flex:none}.cb-viewer-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);flex:1;min-height:0;overflow:hidden}.cb-viewer-media{position:relative;display:grid;place-items:center;background:#111;min-height:0;overflow:hidden;touch-action:pan-y}.cb-viewer-media img,.cb-viewer-media video{max-width:100%;max-height:100%;object-fit:contain}.cb-viewer-media button{position:absolute;top:50%;border:0;border-radius:50%;background:#0009;color:white;font-size:28px;width:44px;height:44px}.cb-prev{left:8px}.cb-next{right:8px}.cb-viewer-comments{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:12px;gap:8px}.cb-viewer-comments>p{max-height:4em;overflow:auto;margin:0}.cb-viewer-comments .discover-comment-thread{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}.cb-viewer-comments .cb-comment-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}.cb-viewer-comments .discover-comment-composer{flex:none;margin-top:auto}.cb-viewer-comments textarea{min-width:0;max-height:80px}.cb-viewer-comments .discover-comment-emojis{flex:none;overflow-x:auto}@media(max-width:700px){.cb-viewer-body{grid-template-columns:1fr;grid-template-rows:minmax(0,40%) minmax(0,1fr)}.cb-viewer-comments{padding:8px 12px max(8px,env(safe-area-inset-bottom))}.cb-viewer-comments>p{max-height:2em}.cb-viewer-media button{width:36px;height:36px}}

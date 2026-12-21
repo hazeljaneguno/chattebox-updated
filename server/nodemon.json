@@ -1,0 +1,14 @@
+{
+  "watch": ["src"],
+  "ignore": [
+    "node_modules/**",
+    "uploads/**",
+    "logs/**",
+    "public/**",
+    ".git/**"
+  ],
+  "ext": "js,json,mjs,cjs",
+  "delay": 500,
+  "exec": "node src/server.js",
+  "verbose": false
+}

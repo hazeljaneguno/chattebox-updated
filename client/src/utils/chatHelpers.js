@@ -6,11 +6,11 @@ export function sameId(a, b) {
 export function canAddGroupMembers(chat, userId) {
   if (!chat?.isGroup || userId == null) return false;
   if (sameId(chat.creatorId, userId)) return true;
-  if (!(chat.members || []).some((member) => sameId(member.id ?? member._id, userId))) {
+  if (!(Array.isArray(chat.members) ? chat.members : []).some((member) => member && sameId(member.id ?? member._id, userId))) {
     return false;
   }
   return chat.memberAddPolicy === "members" ||
-    (chat.adminIds || []).some((id) => sameId(id, userId));
+    (Array.isArray(chat.adminIds) ? chat.adminIds : []).some((id) => sameId(id, userId));
 }
 
 export function getTime(value) {
@@ -25,7 +25,7 @@ export function messageTimestamp(message) {
 }
 
 export function latestChatMessage(chat) {
-  return (chat.messages || []).reduce((latest, message) =>
+  return (Array.isArray(chat.messages) ? chat.messages : []).reduce((latest, message) =>
     messageTimestamp(message) >= messageTimestamp(latest) ? message : latest,
   chat.latestMessage || null);
 }

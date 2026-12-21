@@ -1,0 +1,431 @@
+
+/* =========================================
+   FULL-PAGE SETTINGS LAYOUT
+========================================= */
+
+.chatterbox-settings {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface, #fff);
+  color: var(--text, #211d2f);
+}
+
+/* =========================================
+   SETTINGS HEADER
+========================================= */
+
+.settings-topbar.chat-details-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 60px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border, #ded9eb);
+  background: var(--surface, #fff);
+}
+
+.settings-topbar h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.chatterbox-settings button {
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chatterbox-settings button:disabled {
+  cursor: default;
+}
+
+/* =========================================
+   SETTINGS SCROLL AREA
+========================================= */
+
+.settings-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px clamp(20px, 5vw, 80px);
+}
+
+.settings-profile {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.settings-group {
+  width: 100%;
+  max-width: 900px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+/* =========================================
+   PROFILE SECTION
+========================================= */
+
+.settings-profile {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 20px 12px 28px;
+  text-align: center;
+}
+
+.settings-profile-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border: 3px solid var(--primary, #7868e6);
+  border-radius: 28px;
+  background: var(--surface-secondary, #f1edf8);
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.settings-profile-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.settings-profile h3 {
+  margin: 0;
+  font-size: 23px;
+  overflow-wrap: anywhere;
+}
+
+.settings-profile > span:not(.settings-profile-avatar),
+.settings-row small,
+.settings-group h3 {
+  color: var(--muted, #6d667e);
+}
+
+.settings-profile button {
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--surface-secondary, #f1edf8);
+}
+
+/* =========================================
+   SETTINGS GROUPS
+========================================= */
+
+.settings-group {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 18px;
+}
+
+.settings-group h3 {
+  margin: 0 8px 5px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.settings-group + .settings-group {
+  padding-top: 14px;
+  border-top: 1px solid var(--border, #ded9eb);
+}
+
+/* =========================================
+   SETTINGS ROWS
+========================================= */
+
+.chatterbox-settings .settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: 8px;
+  border-radius: 14px;
+  background: transparent;
+  text-align: left;
+  font-size: var(--navigation-row-size, 1rem);
+}
+
+.chatterbox-settings button.settings-row:hover:not(:disabled) {
+  background: var(--hover, #f1edf8);
+}
+
+.settings-row-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-secondary, #f1edf8);
+  color: var(--text, #211d2f);
+}
+
+.settings-row-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.settings-row-copy strong {
+  font-weight: 600;
+}
+
+/* =========================================
+   SETTINGS TOGGLE
+========================================= */
+
+.settings-toggle {
+  position: relative;
+  width: 40px;
+  height: 23px;
+  flex: 0 0 auto;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--muted, #6d667e);
+  transition: background 0.2s ease;
+}
+
+.settings-toggle::before {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  display: block;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+  transition: transform 0.2s ease;
+}
+
+.settings-row[aria-checked="true"] .settings-toggle {
+  background: var(--primary, #7868e6);
+}
+
+.settings-row[aria-checked="true"] .settings-toggle::before {
+  transform: translateX(17px);
+}
+
+/* =========================================
+   PROFILE PHOTO PICKER
+========================================= */
+
+.settings-avatar-picker {
+  position: relative;
+}
+
+.settings-profile .settings-camera {
+  position: absolute;
+  right: -8px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 2px solid var(--surface, #fff);
+  border-radius: 50%;
+}
+
+/* =========================================
+   NAVIGATION FONT SIZE
+========================================= */
+
+.app-shell {
+  --navigation-row-size: 1rem;
+}
+
+.chatterbox-sidebar .sidebar-page-row {
+  font-size: var(--navigation-row-size, 1rem);
+}
+
+/* =========================================
+   EMBEDDED CHAT REQUEST SCREEN
+========================================= */
+
+.chatterbox-settings .chat-request-row {
+  font-size: var(--navigation-row-size);
+}
+
+.chatterbox-settings .chat-request-list {
+  --screen-muted: var(--muted, #6d667e);
+  --screen-surface: var(--surface-secondary, #f1edf8);
+}
+
+.chatterbox-settings .chat-screen-embedded {
+  position: static;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  background: var(--surface, #fff);
+  color: var(--text, #211d2f);
+  --screen-surface: var(--surface-secondary, #f1edf8);
+  --screen-border: var(--border, #ded9eb);
+  --screen-muted: var(--muted, #6d667e);
+  --screen-accent: var(--primary, #7868e6);
+}
+
+.chatterbox-settings .chat-screen-embedded .chat-screen-layout {
+  min-height: 380px;
+}
+
+.chatterbox-settings .chat-screen-embedded .chat-screen-scroll {
+  overflow: visible;
+}
+
+.chatterbox-settings .chat-screen-embedded .chat-request-buttons button {
+  color: var(--text, #211d2f);
+}
+
+.chatterbox-settings .chat-screen-embedded .chat-request-buttons button:last-child {
+  color: #101318;
+}
+
+/* =========================================
+   MOBILE SETTINGS
+========================================= */
+
+@media (max-width: 600px) {
+  .settings-topbar.chat-details-topbar {
+    min-height: 56px;
+    padding:
+      max(10px, env(safe-area-inset-top))
+      16px
+      10px;
+  }
+
+  .settings-scroll {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .settings-profile {
+    padding-top: 18px;
+  }
+}
+
+/* =========================================
+   SETTINGS - FULL VIEWPORT FIX
+========================================= */
+
+.chatterbox-settings-page {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 99999 !important;
+
+  display: flex !important;
+  flex-direction: column !important;
+
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+
+  min-width: 320px !important;
+  min-height: 0 !important;
+
+  margin: 0 !important;
+  padding: 0 !important;
+
+  overflow: hidden !important;
+
+  background: var(--chat-background, #201e2e);
+}
+
+.chatterbox-settings-page .chatterbox-settings {
+  position: relative !important;
+  inset: auto !important;
+
+  display: flex !important;
+  flex-direction: column !important;
+
+  width: 100% !important;
+  max-width: none !important;
+
+  height: 100% !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+
+  margin: 0 !important;
+  padding: 0 !important;
+
+  border: 0 !important;
+  border-radius: 0 !important;
+
+  overflow: hidden !important;
+
+  background: var(--chat-background, #201e2e);
+  color: var(--text, #fff);
+}
+
+.chatterbox-settings-page .settings-topbar {
+  flex: 0 0 auto;
+  width: 100%;
+}
+
+.chatterbox-settings-page .settings-scroll {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+
+  overflow-x: hidden;
+  overflow-y: auto;
+
+  padding: 24px 20px max(30px, env(safe-area-inset-bottom));
+}
+
+/* Profile section */
+
+.chatterbox-settings-page .settings-profile {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+/* Settings groups */
+
+.chatterbox-settings-page .settings-group {
+  width: 100%;
+  max-width: 900px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+/* Mobile */
+
+@media (max-width: 600px) {
+  .chatterbox-settings-page .settings-topbar {
+    padding-top: max(10px, env(safe-area-inset-top));
+  }
+
+  .chatterbox-settings-page .settings-scroll {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}

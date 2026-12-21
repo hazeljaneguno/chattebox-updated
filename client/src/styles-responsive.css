@@ -6,3 +6,4 @@
 @import "./06-viewport-and-scroll-fixes.css";
 @import "./07-message-editing.css";
 @import "./08-final-responsive-overrides.css";
+@media(max-width: 768px){.app-shell:not(.social-web-open){height:var(--cb-visible-height,100dvh);max-height:var(--cb-visible-height,100dvh);overflow:hidden}.chat-panel.chat-panel-mobile-open{min-height:0;overflow:hidden}.chat-panel .conversation-body{flex:1 1 0;min-height:0;overflow-y:auto}.chat-panel .composer-wrap{flex:0 0 auto;margin-top:auto}.chat-panel .chat-header{flex-shrink:0}}

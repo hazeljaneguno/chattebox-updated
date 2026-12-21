@@ -173,7 +173,16 @@ async function request(path, options = {}) {
    CHATTERBOX API
 ========================================= */
 
+export async function fetchStoryMedia(path, signal) {
+  const url = new URL(path, API_URL);
+  if (url.origin !== new URL(API_URL).origin) throw new Error('Invalid story media origin');
+  const response = await fetch(url, {credentials:'include', headers:authHeaders(), signal});
+  if (!response.ok) throw new Error(`Story media: ${response.status}`);
+  return response.blob();
+}
+
 export const api = {
+  storyRequest: (path = '', method = 'GET', body) => request(`/api/stories${path}`, {method, body}),
   /* =======================================
      ACCOUNT SETTINGS
   ======================================= */

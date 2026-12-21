@@ -13,17 +13,17 @@ export default function ChatScreen({ label, onBack, children, embedded = false }
     };
     fitViewport();
     viewport?.addEventListener("resize", fitViewport);
-    screen.showModal();
+    if (!embedded) screen.showModal();
     screen.querySelector('input[type="search"]')?.focus();
     return () => {
       viewport?.removeEventListener("resize", fitViewport);
-      screen.close();
+      if (!embedded) screen.close();
     };
   }, [embedded]);
 
   if (embedded) {
     return (
-      <section className="chat-screen chat-screen-embedded" aria-label={label}>
+      <section ref={dialog} className="chat-screen chat-screen-embedded" aria-label={label}>
         <div className="chat-screen-layout">{children}</div>
       </section>
     );

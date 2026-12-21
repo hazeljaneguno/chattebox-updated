@@ -7,9 +7,9 @@ function attachmentBucket() {
   });
 }
 
-export async function saveAttachment(filename, file) {
+export async function saveAttachment(filename, file, options = {}) {
   const stream = attachmentBucket().openUploadStream(filename, {
-    metadata: { mimeType: file.mimetype },
+    metadata: { mimeType: file.mimetype, privateStory: options.privateStory === true },
   });
   await pipeline([file.buffer], stream);
 }
@@ -21,7 +21,7 @@ export async function serveAttachment(req, res, next) {
   try {
     const bucket = attachmentBucket();
     const [file] = await bucket.find({ filename: req.params.filename }).limit(1).toArray();
-    if (!file) return next();
+    if (!file || (file.metadata?.privateStory && !req.privateStoryMedia)) return next();
 
     const length = file.length;
     const ranges = req.range(length);

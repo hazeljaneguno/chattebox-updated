@@ -13,6 +13,14 @@ const empty = {
   reactionCounts: {},
 };
 
+function feedKey(post) {
+  const id = post.id ?? post._id;
+  if (!post.isShared) return JSON.stringify(["post", id]);
+  const shareId = post.shareId ?? post.interactionId ?? post.feedEntryId;
+  const author = post.sharedBy;
+  return JSON.stringify(shareId != null ? ["share", shareId] : ["share", id, author?.id ?? author?._id ?? author?.username ?? author, post.sharedAt ?? post.createdAt, post.shareCaption]);
+}
+
 export default function SocialPostFeed({
   posts = [],
   onShareToMessenger,
@@ -20,7 +28,10 @@ export default function SocialPostFeed({
   const [counts, setCounts] = useState(null);
   const [error, setError] = useState("");
 
-  const ids = posts.map((post) => post.id).join(",");
+  const entries = [...new Map((Array.isArray(posts) ? posts : [])
+    .filter(post => post && (post.id ?? post._id) != null)
+    .map(post => [feedKey(post), { ...post, id: post.id ?? post._id }])).entries()];
+  const ids = [...new Set(entries.map(([, post]) => post.id))].join(",");
 
   const load = useCallback(async (signal) => {
     if (!ids) {
@@ -81,13 +92,13 @@ export default function SocialPostFeed({
         </p>
       )}
 
-      {posts.map((post) => (
+      {entries.map(([key, post]) => (
         <SocialPostCard
-          key={post.id}
+          key={key}
           post={post}
           counts={
             counts?.ids === ids
-              ? { ...empty, ...counts.data[post.id] }
+              ? { ...empty, ...counts.data?.[post.id] }
               : null
           }
           onChanged={load}

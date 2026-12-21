@@ -27,7 +27,9 @@ const userSchema = new mongoose.Schema(
       maxlength: 254,
     },
     
-profilePicture: {
+coverPhoto: { type: String, default: "" },
+    profileDetails: { type: Map, of: String, default: {} },
+    profilePicture: {
   type: String,
   default: "",
 },

@@ -104,11 +104,12 @@ function ActiveConversationBody({
   const [extras,updateExtra] = useMessageExtras(activeChat.id ?? activeChat._id);
   const messages = (
   Array.isArray(activeChat.messages) ? activeChat.messages : []
-).map((message) => ({
+).filter(message => message && typeof message === "object").map((message) => ({
   ...message,
   ...extras[String(message.id ?? message._id)],
   reactions: Array.isArray(message.reactions) ? message.reactions : [],
-  myReaction: null,
+  text: typeof message.text === "string" ? message.text : "",
+  readBy: Array.isArray(message.readBy) ? message.readBy.filter(r => r && typeof r === "object") : [],
 }));
   const act = async (message,action)=>{
     const id=String(message.id??message._id);

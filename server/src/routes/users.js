@@ -237,4 +237,13 @@ router.patch("/active-status", requireAuth, async (req, res) => {
   }
 });
 
+router.get('/me/profile', requireAuth, async (req,res,next)=>{
+ try { const user=await User.findById(req.user._id).select('username profilePicture coverPhoto profileDetails').lean();res.json({user}); }catch(e){next(e);}
+});
+router.patch('/me/profile', requireAuth, async(req,res,next)=>{
+ try {const fields=['bio','work','education','currentCity','hometown','birthday','relationshipStatus','website'];const updates={};
+ for(const [key,value] of Object.entries(req.body?.details||{})){if(!fields.includes(key)||typeof value!=='string'||value.length>300)return res.sendStatus(400);updates['profileDetails.'+key]=value.trim();}
+ if(!Object.keys(updates).length)return res.sendStatus(400);
+ const user=await User.findByIdAndUpdate(req.user._id,{$set:updates},{new:true,runValidators:true}).select('username profilePicture coverPhoto profileDetails').lean();res.json({user});}catch(e){next(e);}
+});
 export default router;

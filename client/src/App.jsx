@@ -1,3 +1,4 @@
+import ChatRenderBoundary from "./components/ChatRenderBoundary.jsx";
 import "./components/SocialWebScreen.css";
 import SocialDiscover from "./components/SocialDiscover.jsx";
 import { Capacitor, registerPlugin } from "@capacitor/core";
@@ -167,6 +168,7 @@ export default function App() {
   const [messageRequests, setMessageRequests] = useState([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [showMessageRequests, setShowMessageRequests] = useState(false);
+  const [showChatDetails, setShowChatDetails] = useState(false);
   const [detailsStartPage, setDetailsStartPage] = useState("home");
 const [messageJump, setMessageJump] = useState(null);
   // =========================
@@ -365,6 +367,13 @@ const socialShareResolverRef = useRef(null);
       ? previous.map((chat) => chat.isGroup && sameId(chat.id, group.id) ? { ...chat, ...group } : chat)
       : [...previous, { ...group, isGroup: true, messages: [], unread: 0 }]);
   }, [setGroups, setChats]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const resize = () => document.documentElement.style.setProperty('--cb-visible-height', `${viewport?.height ?? window.innerHeight}px`);
+    resize(); viewport?.addEventListener('resize', resize); window.addEventListener('resize', resize);
+    return () => { viewport?.removeEventListener('resize', resize); window.removeEventListener('resize', resize); document.documentElement.style.removeProperty('--cb-visible-height'); };
+  }, []);
 
   useEffect(() => {
     if (!socket) return;
@@ -2496,6 +2505,7 @@ useEffect(() => {
       unread: 0,
     });
 
+    setShowChatDetails(false);
     setActiveId(person.id);
     activeIdRef.current = person.id;
 
@@ -2984,6 +2994,7 @@ async function handleLogout() {
   setUser(null);
   setChats([]);
   setGroups([]);
+  setShowChatDetails(false);
   setActiveId("");
   setConnectedPresenceIds(new Set());
 
@@ -3187,7 +3198,7 @@ const currentUserId =
   user?.id ?? user?._id ?? user?.userId;
 
 const typingCandidates = activeChat?.isGroup
-  ? activeChat.members ?? []
+  ? (Array.isArray(activeChat.members) ? activeChat.members.filter(Boolean) : [])
   : activeChat ? [activeChat] : [];
 
 const typingUsers = typingCandidates.filter((person) => {
@@ -3324,7 +3335,7 @@ const typingMessage =
         }`}
       >
         {activeChat ? (
-          <>
+          <ChatRenderBoundary key={`${activeChat.isGroup}:${activeChat.id}`} onBack={() => { setActiveId(""); setMobileChatOpen(false); }}>
             {/* CHAT HEADER */}
 
 
@@ -3592,7 +3603,7 @@ onAction={async (action, payload) => {
 />}
 
 
-          </>
+          </ChatRenderBoundary>
         ) : (
           /* EMPTY CHAT SCREEN */
           <div className="empty-chat-panel">

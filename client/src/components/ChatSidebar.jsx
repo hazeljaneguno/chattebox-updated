@@ -1,3 +1,4 @@
+import MyDay from "./MyDay.jsx";
 import {
   Bell,
   House,
@@ -104,6 +105,8 @@ export default function ChatSidebar({
           />
         </label>
       )}
+
+      {messagesTab && <MyDay variant="messenger" />}
 
       {requestsTab ? (
         messageRequestsPage

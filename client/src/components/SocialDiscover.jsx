@@ -3,6 +3,7 @@ import { ArrowLeft, Camera, Search, UsersRound } from "lucide-react";
 import { api } from "../api.js";
 import Avatar from "./Avatar.jsx";
 import ChatScreen from "./ChatScreen.jsx";
+import MyDay from "./MyDay.jsx";
 import SocialPostFeed from "./SocialPostFeed.jsx";
 import SocialPageFeed from "./SocialPageFeed.jsx";
 import { formatChatDate } from "../utils/chatHelpers.js";
@@ -221,6 +222,7 @@ export default function SocialDiscover({
               {busy ? "Posting…" : "Post"}
             </button>
           </form>
+          <MyDay />
           <SocialPostFeed
   posts={data.posts}
   onShareToMessenger={onShareToMessenger}
